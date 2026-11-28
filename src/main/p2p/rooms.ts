@@ -149,7 +149,8 @@ export class RoomManager {
         })),
         channels: channels.has(GENERAL.id) ? [...channels.values()] : [GENERAL, ...channels.values()],
         pendingInvites: [...saved.pendingInvites],
-        voice: {} // filled in by the core (voice presences)
+        voice: {}, // filled in by the core (voice presences)
+        sharing: [] // same
       }))
   }
 

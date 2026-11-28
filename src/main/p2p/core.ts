@@ -294,7 +294,11 @@ export class P2PCore extends EventEmitter {
       },
       friends,
       blocked,
-      rooms: this.rooms.getState().map((r) => ({ ...r, voice: this.voice?.participants(r.key) ?? {} }))
+      rooms: this.rooms.getState().map((r) => ({
+        ...r,
+        voice: this.voice?.participants(r.key) ?? {},
+        sharing: this.voice?.sharing(r.key) ?? []
+      }))
     }
   }
 
@@ -504,8 +508,16 @@ export class P2PCore extends EventEmitter {
     this.voice.join(roomKey, channelId)
   }
 
-  voiceLeave(): void {
+  // With a channel: leaves only if I am still in THAT one (the window of a replaced call hangs up late,
+  // it must not cut the call that replaced it). Without: leaves the current call, whatever it is (phone).
+  voiceLeave(roomKey?: string, channelId?: string): void {
+    const spot = this.voice.current()
+    if (roomKey !== undefined && (spot?.room !== roomKey || spot.chan !== channelId)) return
     this.voice.leave()
+  }
+
+  voiceScreen(on: boolean): void {
+    this.voice.setScreen(on)
   }
 
   voiceSignal(to: string, roomKey: string, channelId: string, data: unknown): void {

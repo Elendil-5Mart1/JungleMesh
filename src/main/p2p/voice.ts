@@ -7,7 +7,8 @@ import { t } from '../../shared/i18n'
 //& Types
 // Messages exchanged on the Protomux control channel (same channel as the invitations)
 export type VoiceControl =
-  | { type: 'voice-state'; room: string; chan: string | null } // "I am in this voice channel" (null = I left)
+  // "I am in this voice channel" (null = I left) and whether I share my screen (field ignored by versions up to 0.4.1)
+  | { type: 'voice-state'; room: string; chan: string | null; screen?: boolean }
   | { type: 'voice-signal'; room: string; chan: string; data: unknown } // offer / answer / ICE candidate
   | { type: 'voice-decline'; room: string } // "I refuse your call" (1-to-1 call: the caller hangs up)
 
@@ -31,6 +32,7 @@ export interface VoiceHost {
 interface Spot {
   room: string
   chan: string
+  screen: boolean // sharing their screen
 }
 
 const HEX_KEY = /^[0-9a-f]{64}$/
@@ -57,6 +59,14 @@ export class VoiceManager {
     return out
   }
 
+  // Keys of those who share their screen in this room (me included), shown even to members outside the call
+  sharing(room: string): string[] {
+    const out: string[] = []
+    if (this.local?.room === room && this.local.screen) out.push(this.host.me())
+    for (const [key, spot] of this.remote) if (spot.room === room && spot.screen) out.push(key)
+    return out
+  }
+
   current(): Spot | null {
     return this.local
   }
@@ -68,7 +78,7 @@ export class VoiceManager {
     const present = this.participants(room)[chan] ?? []
     if (present.length >= MAX_VOICE) throw new Error(t('err.voiceFull', { max: MAX_VOICE }))
     this.leave() // we leave the previous channel, if any
-    this.local = { room, chan }
+    this.local = { room, chan, screen: false }
     this.announce(room, chan)
     this.host.changed()
   }
@@ -78,6 +88,14 @@ export class VoiceManager {
     const { room } = this.local
     this.local = null
     this.announce(room, null)
+    this.host.changed()
+  }
+
+  // My screen sharing starts / stops: the members see the marker next to my name
+  setScreen(on: boolean): void {
+    if (!this.local || this.local.screen === on) return
+    this.local.screen = on
+    this.announce(this.local.room, this.local.chan)
     this.host.changed()
   }
 
@@ -95,7 +113,7 @@ export class VoiceManager {
 
   //& Reception
   onControl(from: string, raw: unknown): void {
-    const msg = raw as Partial<{ type: string; room: string; chan: string | null; data: unknown }>
+    const msg = raw as Partial<{ type: string; room: string; chan: string | null; screen: unknown; data: unknown }>
     if (typeof msg?.room !== 'string' || !HEX_KEY.test(msg.room)) return
     // Only room members count: a stranger can neither appear nor write to us
     const members = this.host.members(msg.room)
@@ -104,7 +122,7 @@ export class VoiceManager {
     if (msg.type === 'voice-state') {
       if (msg.chan !== null && (typeof msg.chan !== 'string' || msg.chan.length > 64)) return
       if (msg.chan === null) this.remote.delete(from)
-      else this.remote.set(from, { room: msg.room, chan: msg.chan })
+      else this.remote.set(from, { room: msg.room, chan: msg.chan, screen: msg.screen === true })
       this.host.changed()
     }
 
@@ -123,7 +141,7 @@ export class VoiceManager {
   // A peer just connected: we tell them where we are
   onPeerReady(key: string): void {
     if (this.local && this.host.members(this.local.room).includes(key)) {
-      this.host.send(key, { type: 'voice-state', room: this.local.room, chan: this.local.chan })
+      this.host.send(key, { type: 'voice-state', ...this.local })
     }
   }
 
@@ -141,7 +159,7 @@ export class VoiceManager {
   //& Internal
   private announce(room: string, chan: string | null): void {
     for (const key of this.host.members(room)) {
-      if (key !== this.host.me()) this.host.send(key, { type: 'voice-state', room, chan })
+      if (key !== this.host.me()) this.host.send(key, { type: 'voice-state', room, chan, screen: this.local?.screen ?? false })
     }
   }
 }

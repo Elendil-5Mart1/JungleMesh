@@ -69,6 +69,7 @@ export interface Room {
   channels: Channel[]
   pendingInvites: string[] // keys of the invited friends not yet signed up (seen by the creator)
   voice: Record<string, string[]> // voice channel → keys of the people in it (me included)
+  sharing: string[] // keys of those who share their screen in a voice channel of this room (me included)
 }
 
 // YouTube video id → its thumbnail (JPEG data URL), attached to the message by its sender
@@ -250,7 +251,8 @@ export interface ChatApi {
   windowResizeStart: () => void
   windowResize: (edge: string, dx: number, dy: number) => void
   voiceJoin: (roomKey: string, channelId: string) => Promise<void>
-  voiceLeave: () => Promise<void>
+  voiceLeave: (roomKey: string, channelId: string) => Promise<void>
+  voiceScreen: (on: boolean) => Promise<void> // my screen sharing: marker shown to the room members
   voiceSignal: (to: string, roomKey: string, channelId: string, data: unknown) => Promise<void>
   onVoiceSignal: (cb: (signal: VoiceSignal) => void) => () => void
   // Screen sharing: list the sources, then remember the chosen one just before getDisplayMedia

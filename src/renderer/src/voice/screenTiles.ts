@@ -2,6 +2,7 @@
 // mine (preview + number of viewers) and those of the others (watched or with a "Watch" button)
 import { t } from '../../../shared/i18n'
 import type { StageMember } from '@/components/CallStage'
+import { getVoiceVolume, saveVoiceVolume } from '@/utils/voiceVolume'
 import type { useVoice } from './useVoice'
 import { myScreenLines, screenLines } from './useVideoStats'
 import type { LinkStats } from './VoiceSession'
@@ -33,6 +34,16 @@ export const screenTiles = (
       video: mine ? status.localScreen : status.screens[p.key] ?? null,
       onWatch: mine || watched ? undefined : () => voice.watchScreen(p.key, true),
       onUnwatch: watched ? () => voice.watchScreen(p.key, false) : undefined,
+      // Right click on their screen: volume of its sound, remembered like the voice volume
+      volume: mine
+        ? undefined
+        : {
+            get: () => getVoiceVolume(p.key, 'screen'),
+            set: (value) => {
+              saveVoiceVolume(p.key, value, 'screen')
+              voice.session.current?.setVolume(p.key, value, 'screen')
+            }
+          },
       stats: stats && (mine ? myScreenLines(stats) : screenLines(stats[p.key]))
     })
   }

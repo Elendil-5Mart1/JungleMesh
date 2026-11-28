@@ -16,7 +16,7 @@ import { CallStage, type StageMember } from '@/components/CallStage'
 import { CallControls } from '@/components/CallControls'
 import { VoiceRing } from '@/components/VoiceRing'
 import { Splitter, useColumnWidth } from '@/components/Splitter'
-import { ContextMenu, MenuItem, type MenuSpot } from '@/components/ContextMenu'
+import { ContextMenu, MenuItem, MenuVolume, type MenuSpot } from '@/components/ContextMenu'
 import { Icon } from '@/components/Icon'
 import { getVoiceVolume, saveVoiceVolume } from '@/utils/voiceVolume'
 import { sendMessage } from '@/utils/sendMessage'
@@ -185,6 +185,23 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
     voice.session.current?.setVolume(key, value)
   }
 
+  // Who shares their screen: announced to the whole room, or (versions up to 0.4.1) only to the people in the call
+  const isSharing = (key: string): boolean => room.sharing.includes(key) || !!voice.status?.sharing.includes(key)
+  const renderLive = (key: string) =>
+    isSharing(key) && (
+      <span className="live-tag" title={t('room.sharing')}>
+        <Icon name="screen" size={12} /> {t('stage.live')}
+      </span>
+    )
+
+  // "Join stream": goes to their voice channel (joins it if needed) and watches their screen
+  const joinStream = (key: string): void => {
+    const chan = Object.keys(room.voice).find((id) => room.voice[id].includes(key))
+    if (!chan || key === me?.publicKey || !isSharing(key) || room.status !== 'joined') return
+    selectChannel(chan)
+    voice.joinStream(chan, key)
+  }
+
   // Green ring around the avatar of someone who is speaking (only visible if we are in this channel)
   const renderRing = (key: string, avatar: React.ReactNode) => (
     <VoiceRing speaking={voice.status?.speaking.includes(key)}>{avatar}</VoiceRing>
@@ -250,9 +267,16 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
                 {room.voice[c.id].map((key) => {
                   const a = author(key)
                   return (
-                    <div key={key} className="voicers__user" onContextMenu={openMenu(key)}>
+                    <div
+                      key={key}
+                      className="voicers__user"
+                      title={isSharing(key) && key !== me?.publicKey ? t('room.joinHint') : undefined}
+                      onContextMenu={openMenu(key)}
+                      onDoubleClick={() => joinStream(key)}
+                    >
                       {renderRing(key, <Avatar src={a.avatar} name={a.name} seed={key} size={22} />)}
                       <span className="room-nav__name">{a.name}</span>
+                      {renderLive(key)}
                     </div>
                   )
                 })}
@@ -465,6 +489,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
                       key={m.key}
                       className={`members__item ${m.online ? '' : 'members__item--offline'}`}
                       onContextMenu={openMenu(m.key)}
+                      onDoubleClick={() => joinStream(m.key)}
                     >
                       {renderRing(
                         m.key,
@@ -477,6 +502,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
                         />
                       )}
                       <span className="members__name">{m.name}</span>
+                      {renderLive(m.key)}
                       {m.isOwner && (
                         <span className="members__owner" title={t('room.owner')}>
                           <Icon name="crown" size={14} />
@@ -494,24 +520,28 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
         const name = person?.name ?? menu.key.slice(0, 8)
         const isMe = menu.key === me?.publicKey
         const friend = friends.find((f) => f.key === menu.key)
-        // Volume only makes sense for someone in the voice channel I am in
-        const inMyCall = !isMe && !!voice.activeChan && (room.voice[voice.activeChan] ?? []).includes(menu.key)
+        const watching = !!voice.status?.screens[menu.key]
         const close = (): void => setMenu(null)
         return (
           <ContextMenu spot={menu.spot} onClose={close}>
             <div className="ctx__title">{name}</div>
-            {inMyCall && (
-              <label className="ctx__volume">
-                {t('menu.volume', { percent: Math.round(volume * 100) })}
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={volume}
-                  onChange={(e) => changeVolume(menu.key, Number(e.target.value))}
-                />
-              </label>
+            {/* Even for someone offline or outside my call: remembered, and applied as soon as we are in a call */}
+            {!isMe && (
+              <MenuVolume
+                label={(percent) => t('menu.volume', { percent })}
+                value={volume}
+                onChange={(value) => changeVolume(menu.key, value)}
+              />
+            )}
+            {!isMe && isSharing(menu.key) && (
+              <MenuItem
+                label={t(watching ? 'stage.unwatch' : 'menu.joinStream')}
+                onSelect={() => {
+                  if (watching) voice.watchScreen(menu.key, false)
+                  else joinStream(menu.key)
+                  close()
+                }}
+              />
             )}
             {!isMe && friend?.status === 'accepted' && (
               <MenuItem

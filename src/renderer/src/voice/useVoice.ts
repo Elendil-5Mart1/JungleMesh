@@ -17,7 +17,7 @@ export const useVoice = (roomKey: string, myKey: string | undefined, voice: Reco
     session.stop()
     setActiveChan(null)
     setStatus(null)
-    void window.api.voiceLeave().catch(() => {})
+    void window.api.voiceLeave(session.roomKey, session.chanId).catch(() => {})
   }, [])
 
   // `camera`: video call, the camera is turned on as soon as the call is live
@@ -79,6 +79,16 @@ export const useVoice = (roomKey: string, myKey: string | undefined, voice: Reco
   const stopScreen = useCallback((): void => sessionRef.current?.stopScreen(), [])
   const watchScreen = useCallback((key: string, on: boolean): void => sessionRef.current?.watchScreen(key, on), [])
 
+  // "Join stream" (right click or double click on the sharer): joins their channel if needed, then watches.
+  // `join` creates the session before its first await: it is already there on the next line.
+  const joinStream = useCallback(
+    (chanId: string, key: string): void => {
+      void join(chanId)
+      sessionRef.current?.requestWatch(key)
+    },
+    [join]
+  )
+
   // WebRTC signals received from the core → to the current call
   useEffect(() => {
     return window.api.onVoiceSignal((signal) => void sessionRef.current?.handleSignal(signal))
@@ -110,5 +120,5 @@ export const useVoice = (roomKey: string, myKey: string | undefined, voice: Reco
   // Window closing: we hang up
   useEffect(() => stop, [stop])
 
-  return { activeChan, status, error, join, leave: stop, toggleCamera, startScreen, stopScreen, watchScreen, session: sessionRef }
+  return { activeChan, status, error, join, leave: stop, toggleCamera, startScreen, stopScreen, watchScreen, joinStream, session: sessionRef }
 }

@@ -58,7 +58,8 @@ export const ContextMenu = ({ spot, onClose, children, className }: ContextMenuP
     <div ref={ref} className={`ctx ${className ?? ''}`} style={{ left: pos.x, top: pos.y }} onContextMenu={(e) => e.preventDefault()}>
       {children}
     </div>,
-    document.body
+    // In full screen, only the content of the full-screen element is displayed: the menu has to be inside it
+    document.fullscreenElement ?? document.body
   )
 }
 
@@ -85,3 +86,17 @@ export const MenuItem = ({ label, confirmLabel, danger, onSelect }: ItemProps) =
     </button>
   )
 }
+
+//& Volume slider inside a menu (0 → 1). `label` receives the percentage.
+interface VolumeProps {
+  label: (percent: number) => string
+  value: number
+  onChange: (value: number) => void
+}
+
+export const MenuVolume = ({ label, value, onChange }: VolumeProps) => (
+  <label className="ctx__volume">
+    {label(Math.round(value * 100))}
+    <input type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+  </label>
+)

@@ -72,6 +72,8 @@ export const en = {
     "dm": "Direct messages"
   },
   "home": {
+    "inVoice_one": "{{count}} person in voice",
+    "inVoice_other": "{{count}} people in voice",
     "connecting": "Connecting to the network…",
     "nameHint": "Your display name (editable)",
     "statusPlaceholder": "> set a status",
@@ -314,6 +316,8 @@ export const en = {
     "kick": "Remove from room",
     "kickConfirm": "Click again to remove",
     "volume": "Volume — {{percent}}%",
+    "screenVolume": "Stream volume — {{percent}}%",
+    "joinStream": "Join stream",
     "markRead": "Mark as read",
     "renameChannel": "Rename channel",
     "deleteChannel": "Delete channel",
@@ -339,6 +343,8 @@ export const en = {
       "failed": "failed",
       "connecting": "connecting…"
     },
+    "sharing": "Sharing their screen",
+    "joinHint": "Double-click to join the stream",
     "nobody": "Nobody in \"{{name}}\" yet.",
     "unmute": "Unmute microphone",
     "mute": "Mute microphone",

@@ -278,6 +278,26 @@
     color: $text-muted;
   }
 
+  // People in voice in this room: at the right end, centered under the "+" of the title (same 28px)
+  &__voice {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 28px;
+    margin-left: auto;
+    color: $text-muted;
+    font-size: 0.8em;
+    font-weight: 600;
+  }
+
+  // Already pushed to the right by what comes before it
+  &__badge + &__voice,
+  &__pending + &__voice {
+    margin-left: 0;
+  }
+
   // Unread counter, stuck to the right
   &__badge {
     margin-left: auto;

@@ -368,7 +368,8 @@ ipcMain.handle('voice:join', (e, room: string, chan: string) => {
     if (spot?.includes(state.me.publicKey)) core.voiceLeave()
   })
 })
-ipcMain.handle('voice:leave', () => core.voiceLeave())
+ipcMain.handle('voice:leave', (_e, room: string, chan: string) => core.voiceLeave(asKey(room), String(chan)))
+ipcMain.handle('voice:screen', (_e, on: boolean) => core.voiceScreen(on === true))
 ipcMain.handle('voice:signal', (_e, to: string, room: string, chan: string, data: unknown) =>
   core.voiceSignal(to, room, chan, data)
 )

@@ -4,7 +4,7 @@
 // The main process is only used to exchange the signaling messages (offer, answer, ICE).
 import type { AppSettings, VoiceSignal } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
-import { getVoiceVolume } from '../utils/voiceVolume'
+import { getVoiceVolume, type VolumeKind } from '../utils/voiceVolume'
 import { createIceRetry, type IceRetry } from '../../../shared/iceRetry'
 
 // STUN servers: they help two PCs behind routers discover their public address.
@@ -145,6 +145,7 @@ export class VoiceSession {
   private bytes = new Map<string, { bytes: number; at: number }>() // previous stats, to compute the bitrate
   private timer: ReturnType<typeof setInterval> | null = null
   private stopped = false
+  private wanted: string | null = null // stream to watch as soon as its owner announces it ("Join stream" from outside the call)
   private status: VoiceStatus = {
     phase: 'starting',
     error: '',
@@ -242,12 +243,14 @@ export class VoiceSession {
       } else if (data.kind === 'media') {
         link.remoteCam = data.cam === true
         const sharing = data.screen === true
-        const started = sharing && !link.remoteScreen
         link.remoteScreen = sharing
         if (!sharing) link.watching = false
-        // A share starts: alone with the sharer (private call, 2 in a channel) we watch it right away, like
-        // Discord; with more people, it is a click on "Watch" (each viewer costs the sharer some upload)
-        if (started && this.links.size === 1) this.watchScreen(from, true)
+        // A share never starts by itself: nothing is received until the person accepts it ("Watch" button,
+        // double click, right click › Join stream). `wanted` = accepted before the link was ready.
+        if (this.wanted === from) {
+          this.wanted = null // used once: their next share will have to be accepted again
+          if (sharing) this.watchScreen(from, true)
+        }
         this.refreshVideos()
       } else if (data.kind === 'watch') {
         link.watchesMe = data.on === true
@@ -275,9 +278,10 @@ export class VoiceSession {
     }
   }
 
-  // Listening volume of one participant (0 → 1), applied live
-  setVolume(key: string, volume: number): void {
-    const audio = this.links.get(key)?.audio
+  // Listening volume of one participant (0 → 1), applied live: their voice or the sound of their shared screen
+  setVolume(key: string, volume: number, kind: VolumeKind = 'voice'): void {
+    const link = this.links.get(key)
+    const audio = kind === 'screen' ? link?.screenAudio : link?.audio
     if (audio) audio.volume = Math.min(1, Math.max(0, volume))
   }
 
@@ -336,6 +340,7 @@ export class VoiceSession {
     video.onended = () => this.stopScreen() // shared window closed, screen unplugged
     this.screen = { video, audio: stream.getAudioTracks()[0] ?? null, profile }
     this.update({ screen: true, localScreen: new MediaStream([video]) })
+    void window.api.voiceScreen(true).catch(() => {})
     for (const [key, link] of this.links) {
       this.feedScreen(link)
       this.send(key, this.mediaSignal())
@@ -356,6 +361,7 @@ export class VoiceSession {
       this.send(key, this.mediaSignal())
     }
     this.update({ screen: false, localScreen: null, viewers: 0 })
+    void window.api.voiceScreen(false).catch(() => {})
   }
 
   // Watch / stop watching a participant's screen: they only send it to those who watch it
@@ -365,6 +371,13 @@ export class VoiceSession {
     link.watching = on
     this.send(key, { kind: 'watch', on })
     this.refreshVideos()
+  }
+
+  // "Join stream": right away if their share is already announced, otherwise as soon as it is
+  // (I have just joined the channel, the connection with them is still opening)
+  requestWatch(key: string): void {
+    if (this.links.get(key)?.remoteScreen) this.watchScreen(key, true)
+    else this.wanted = key
   }
 
   // Video diagnostic, per participant: codec, encoder (hardware or not), resolution, fps, bitrate.
@@ -462,7 +475,7 @@ export class VoiceSession {
       if (e.track.kind !== 'audio') return
       // Sound of their shared screen: played apart, not used for the "speaking" indicator
       if (e.transceiver === this.audioSlot(link, 'screen')) {
-        link.screenAudio = this.play(new MediaStream([e.track]), 1)
+        link.screenAudio = this.play(new MediaStream([e.track]), getVoiceVolume(key, 'screen'))
         return
       }
       const remote = e.streams[0] ?? new MediaStream([e.track])
