@@ -175,8 +175,8 @@
             <svg class="icon"><use href="#i-play" /></svg>
             <h3>Your links, without the tracking</h3>
             <p>
-              SoundCloud, Mixcloud, Spotify and YouTube links turn into players that only load when you click. YouTube previews come from the sender,
-              so the platform never learns who is looking.
+              On desktop, SoundCloud, Mixcloud, Spotify and YouTube links turn into players that only load when you click. YouTube previews come from the
+              sender, so the platform does not learn who is looking; on Android, a tap opens the video.
             </p>
           </article>
         </div>
@@ -193,7 +193,7 @@
           </li>
           <li>
             <svg class="icon"><use href="#i-mic" /></svg>
-            <span><b>Voice and video calls</b>, up to 8 people in a voice channel, with noise suppression.</span>
+            <span><b>Voice and video calls</b>, up to 8 people in a voice channel, with noise suppression (voice only on Android).</span>
           </li>
           <li>
             <svg class="icon"><use href="#i-screen" /></svg>
@@ -236,9 +236,13 @@
             <ul class="checks">
               <li><b>No account</b>: no phone number, no email, nothing to link back to you.</li>
               <li><b>Stealth mode</b>: only your friends and room members can see you online.</li>
-              <li><b>Calls through a relay</b> of your choice, to keep your IP address away from the people you call.</li>
+              <li><b>Calls through your own TURN relay</b> (desktop), to keep your IP address away from the people you call.</li>
+              <li><b>Message and image lifetime</b>: old messages can be hidden and shared images erased on your device after the delay you choose.</li>
               <li><b>Encrypted backup</b> of your identity, protected by a passphrase.</li>
-              <li><b>Update checks</b> are the only time the app contacts something other than your peers, and you can turn them off.</li>
+              <li>
+                <b>Every outside contact is listed</b> in the <a href="./privacy.html">privacy policy</a>: update checks can be turned off, players load only when you
+                click.
+              </li>
             </ul>
           </div>
           <div class="split__col split__col--honest">
@@ -293,11 +297,11 @@
             <a class="btn btn--primary" data-asset="android" href="https://github.com/Elendil-5Mart1/JungleMesh/releases/latest">
               <svg class="icon"><use href="#i-download" /></svg> APK <small data-size></small>
             </a>
-            <p class="dl__note">Chat, rooms, files and voice calls. Allow your browser to install apps when Android asks. Updates are offered in the app.</p>
+            <p class="dl__note">Chat, rooms, files and voice calls (no video or screen sharing yet). Allow your browser to install apps when Android asks. Updates are offered in the app.</p>
           </article>
           <article class="dl dl--soon" data-os="mac">
             <h3>macOS <span class="tag">experimental</span></h3>
-            <p class="dl__sys">Test builds, not tried on a real Mac yet</p>
+            <p class="dl__sys">macOS 13 or later. Test builds, not tried on a real Mac yet</p>
             <div class="dl__pair">
               <a class="btn btn--ghost" data-asset="macArm" href="https://github.com/Elendil-5Mart1/JungleMesh/releases/latest">Apple silicon <small data-size></small></a>
               <a class="btn btn--ghost" data-asset="macIntel" href="https://github.com/Elendil-5Mart1/JungleMesh/releases/latest">Intel <small data-size></small></a>
