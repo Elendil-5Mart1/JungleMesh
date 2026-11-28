@@ -266,8 +266,10 @@ export class VoiceSession {
   }
 
   //& Buttons
+  // Turning the microphone on while the sound is off turns both back on (like Discord)
   setMuted(muted: boolean): void {
     this.update({ muted })
+    if (!muted && this.status.deafened) return this.setDeafened(false)
     this.applyMic()
     this.announceMic()
   }

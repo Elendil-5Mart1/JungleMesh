@@ -65,8 +65,8 @@ export const CallBar = () => {
       ? router.navigate({ pathname: '/chat/[key]', params: { key: spot.friendKey } })
       : router.navigate({ pathname: '/room/[key]', params: { key: spot.room } })
 
-  const muted = !!status?.muted
   const deafened = !!status?.deafened
+  const micOff = !!status?.muted || deafened // sound off = microphone off too
 
   return (
     <View style={styles.bar}>
@@ -103,10 +103,10 @@ export const CallBar = () => {
 
       <View style={styles.buttons}>
         <CallButton
-          icon={muted ? 'micOff' : 'mic'}
-          active={muted}
-          label={t(muted ? 'room.unmute' : 'room.mute')}
-          onPress={() => setMuted(!muted)}
+          icon={micOff ? 'micOff' : 'mic'}
+          active={micOff}
+          label={t(micOff ? 'room.unmute' : 'room.mute')}
+          onPress={() => setMuted(!micOff)}
         />
         <CallButton
           icon={deafened ? 'headphonesOff' : 'headphones'}

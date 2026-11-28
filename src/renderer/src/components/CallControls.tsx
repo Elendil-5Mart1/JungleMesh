@@ -18,17 +18,18 @@ export const CallControls = ({ voice, showStats, onToggleStats, before }: CallCo
   const [picking, setPicking] = useState(false)
   const status = voice.status
   if (!status) return null
+  const micOff = status.muted || status.deafened // sound off = microphone off too
 
   return (
     <div className="voice__controls">
       {before}
       <button
         type="button"
-        className={`voice__btn ${status.muted ? 'voice__btn--off' : ''}`}
-        title={status.muted ? t('room.unmute') : t('room.mute')}
-        onClick={() => voice.session.current?.setMuted(!status.muted)}
+        className={`voice__btn ${micOff ? 'voice__btn--off' : ''}`}
+        title={micOff ? t('room.unmute') : t('room.mute')}
+        onClick={() => voice.session.current?.setMuted(!micOff)}
       >
-        <Icon name={status.muted ? 'micOff' : 'mic'} />
+        <Icon name={micOff ? 'micOff' : 'mic'} />
       </button>
       <button
         type="button"

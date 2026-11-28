@@ -124,8 +124,10 @@ export class VoiceSession {
   }
 
   //& Buttons
+  // Turning the microphone on while the sound is off turns both back on (like Discord)
   setMuted(muted: boolean): void {
     this.update({ muted })
+    if (!muted && this.status.deafened) return this.setDeafened(false)
     this.applyMic()
     this.announceMic()
   }
@@ -238,13 +240,13 @@ export class VoiceSession {
     void call('voiceSignal', to, this.roomKey, this.chanId, data).catch(() => {})
   }
 
-  // A disabled track sends silence (muted) / is not played (deafened)
   // Shown to the others, next to my name
   private announceMic(): void {
     const state = this.status.deafened ? 'deafened' : this.status.muted ? 'muted' : null
     void call('voiceMic', state).catch(() => {})
   }
 
+  // A disabled track sends silence (muted) / is not played (deafened)
   private applyMic(): void {
     const on = !this.status.muted && !this.status.deafened
     this.stream?.getAudioTracks().forEach((track) => (track.enabled = on))
