@@ -1,6 +1,7 @@
 //* SCSS entry point: order matters (base → layout → components)
 
 //& Base
+@use 'base/fonts';
 @use 'base/reset';
 
 //& Layout (one view per window type)

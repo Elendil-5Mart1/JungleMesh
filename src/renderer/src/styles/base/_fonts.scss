@@ -1,0 +1,14 @@
+//* Fonts shipped with the app (IBM Plex Sans and JetBrains Mono come from Fontsource, see main.tsx)
+
+//& Emojis: Noto Color Emoji (Google, OFL licence: assets/fonts/Noto-COLRv1-OFL.txt)
+// Same look as Android on every system, up to Unicode 18 (googlefonts/noto-emoji, release
+// v2026-09-24-unicode18_0, file 2D/fonts/Noto-COLRv1.ttf).
+// COLRv1 version on purpose: the one from Fontsource (Google Fonts) is OpenType-SVG, which Chromium
+// does not draw (empty glyphs). 5 MB, read from the app's files at the first emoji shown.
+@font-face {
+  font-family: 'Noto Color Emoji';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@/assets/fonts/Noto-COLRv1.ttf') format('truetype');
+}

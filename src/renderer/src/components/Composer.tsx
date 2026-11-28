@@ -24,15 +24,20 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
   const [stageError, setStageError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const emojiBtnRef = useRef<HTMLButtonElement>(null)
   // A send in progress (YouTube thumbnails downloaded first, a big file copied…): a second Enter would send twice
   const sendingRef = useRef(false)
 
-  // Click outside or Escape closes the picker
+  // Click outside or Escape closes the picker. "Outside" includes the text input: a click back in it
+  // means the user is done picking. The emoji button is left out, its own onClick toggles the picker
+  // (closing it here too would reopen it right away).
   useEffect(() => {
     if (!emojiOpen) return
     const onDown = (e: PointerEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) setEmojiOpen(false)
+      const target = e.target as Node
+      if (pickerRef.current?.contains(target) || emojiBtnRef.current?.contains(target)) return
+      setEmojiOpen(false)
     }
     const onKey = (e: globalThis.KeyboardEvent): void => {
       if (e.key === 'Escape') setEmojiOpen(false)
@@ -148,9 +153,9 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
   }
 
   return (
-    <div className="composer" ref={wrapRef} onDragOver={(e) => e.preventDefault()} onDrop={dropFiles}>
+    <div className="composer" onDragOver={(e) => e.preventDefault()} onDrop={dropFiles}>
       {emojiOpen && (
-        <div className="composer__emoji">
+        <div className="composer__emoji" ref={pickerRef}>
           <Suspense fallback={null}>
             <EmojiPicker onPick={insertEmoji} />
           </Suspense>
@@ -203,6 +208,7 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
           </button>
         )}
         <button
+          ref={emojiBtnRef}
           type="button"
           className="composer__emoji-btn"
           title={t('emoji.button')}

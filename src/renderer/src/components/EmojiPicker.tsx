@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import data from 'emojibase-data/en/data.json'
 
-const MAX_VERSION = 15 // newer emoji show as empty boxes on Windows 10/11 and older Linux fonts
+// The app ships its own emoji font (Noto Color Emoji, styles/base/_fonts.scss), which goes up to Emoji 18:
+// to raise along with that font, otherwise the newest ones show as empty boxes
+const MAX_VERSION = 18
 const GROUPS = [0, 1, 3, 4, 5, 6, 7, 8, 9] // group 2 = skin tone components, useless alone
 
 interface Emoji {

@@ -30,8 +30,10 @@ $danger: #ff06b5; // attention: unread, leave, errors
 $warn: #ffb454; // creator's crown
 
 //& Typography
-$font: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-$font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+// Noto Color Emoji (base/_fonts.scss) right after the text font, which has no emojis: it must come
+// before the system fonts, which would otherwise draw them in their own style (Segoe UI Emoji…)
+$font: 'IBM Plex Sans', 'Noto Color Emoji', 'Segoe UI', system-ui, sans-serif;
+$font-mono: 'JetBrains Mono', 'Noto Color Emoji', 'Cascadia Code', Consolas, monospace;
 
 //& Spacing / radii: almost square, like on the mockup
 $space: 8px;
