@@ -42,7 +42,7 @@ import {
 import { FileManager } from './files'
 import { RoomManager, type RoomControl, type SavedRoom } from './rooms'
 import { t } from '../../shared/i18n'
-import { annotateAll, isEmoji, type Annotation } from '../../shared/annotations'
+import { annotateAll, isEmoji, normalizeEmoji, type Annotation } from '../../shared/annotations'
 import { VoiceManager, type VoiceControl } from './voice'
 
 //& Internal types
@@ -621,8 +621,9 @@ export class P2PCore extends EventEmitter {
     await core.append({ type: 'edit', id, text: text.slice(0, MAX_MESSAGE_LENGTH), ts: Date.now() } satisfies JournalEntry)
   }
 
-  async react(convId: string, id: string, to: string, emoji: string, on: boolean): Promise<void> {
-    if (!isEmoji(emoji)) return
+  async react(convId: string, id: string, to: string, raw: string, on: boolean): Promise<void> {
+    if (!isEmoji(raw)) return
+    const emoji = normalizeEmoji(raw) // one spelling per emoji in the journals (see annotations.ts)
     if (this.rooms.has(convId)) return this.rooms.react(convId, id, to, emoji, on)
     const core = this.myCores.get(convId)
     if (!core || this.contacts.get(convId)?.status !== 'accepted') throw new Error(t('err.notAcceptedYet'))

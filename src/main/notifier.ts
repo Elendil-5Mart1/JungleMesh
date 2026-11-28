@@ -7,6 +7,7 @@ import type { AppSettings, ChatMessage, CoreState, UnreadCounts } from '../share
 import { unreadDot } from './icons'
 import { t } from '../shared/i18n'
 import { allWindows, getWindow } from './windows'
+import { stopFlashing } from './flash'
 
 // What we need to know about a conversation (DM or room) to signal it
 export interface ConvInfo {
@@ -67,7 +68,8 @@ export const createNotifier = (deps: NotifierDeps) => {
   // own window (or a call answered) must switch the home window off too, without a detour through it.
   const stopFlash = (): void => {
     if (total() > 0 || ringing.size > 0) return
-    getWindow('home')?.flashFrame(false)
+    const home = getWindow('home')
+    if (home) stopFlashing(home) // flashFrame(false) alone leaves the button red on Windows 11
   }
 
   // A friend coming back online delivers all their waiting messages in one go: the counters change
@@ -174,7 +176,7 @@ export const createNotifier = (deps: NotifierDeps) => {
 
       unread[convId] = (unread[convId] ?? 0) + 1
       changed()
-      // Conversation windows have no button: the home window is the one that flashes
+      // Only the home window flashes (one red button, not one per conversation)
       const home = getWindow('home')
       if (home && !home.isFocused() && deps.settings().flash) home.flashFrame(true)
       const played = playSound()

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Code signing policy · JungleMesh</title>
+    <meta name="description" content="How JungleMesh releases are built and signed, and who approves each signature." />
+    <meta name="theme-color" content="#07090d" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script type="module" src="./src/doc.js"></script>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></symbol>
+    </svg>
+
+    <!--& Header (same as the landing page, its links lead back to it) -->
+    <header class="topbar">
+      <div class="topbar__inner wrap">
+        <a class="brand" href="./" aria-label="JungleMesh, home page">
+          <img src="./icon.svg" alt="" width="28" height="28" />
+          <span>JungleMesh</span>
+        </a>
+        <nav class="topbar__nav" aria-label="Main">
+          <a href="./#creatives">Features</a>
+          <a href="./#privacy">Privacy</a>
+          <a href="./#download">Download</a>
+          <a class="topbar__github" href="https://github.com/Elendil-5Mart1/JungleMesh" aria-label="Source code on GitHub">
+            <svg class="icon"><use href="#i-github" /></svg>
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="doc wrap">
+      <p class="label">releases</p>
+      <h1 class="section__title">Code signing policy</h1>
+      <p class="doc__date">Last updated: 26 November 2026</p>
+
+      <!--& Attribution required by SignPath Foundation (wording from signpath.org/terms) -->
+      <div class="doc__summary">
+        <p>
+          Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by
+          <a href="https://signpath.org">SignPath Foundation</a>.
+        </p>
+        <p>
+          Until the first signed release is published, Windows installers are <b>not signed</b> and Windows shows a SmartScreen warning.
+          The release notes say which releases are signed.
+        </p>
+      </div>
+
+      <!--& What is signed -->
+      <h2>What is signed</h2>
+      <ul>
+        <li>The Windows installer (<code>JungleMesh-Setup-&lt;version&gt;.exe</code>) and the program files it installs.</li>
+        <li>
+          Only files built from the source code of
+          <a href="https://github.com/Elendil-5Mart1/JungleMesh">github.com/Elendil-5Mart1/JungleMesh</a> by the project's GitHub Actions
+          workflow (<a href="https://github.com/Elendil-5Mart1/JungleMesh/blob/main/.github/workflows/release.yml"><code>release.yml</code></a>),
+          started by a version tag. Nothing built on a personal computer is signed.
+        </li>
+        <li>
+          The signed files carry the product name <i>JungleMesh</i> and the version of the release. Third-party open-source components
+          bundled with the app (Electron and the libraries listed in <code>package.json</code>) are included as published by their authors.
+        </li>
+      </ul>
+      <p>
+        The Android app is signed with the project's own key (certificate SHA-256 fingerprint
+        <code>a4124a8f4548053b1e5f1aaa026492158e120461f92a0d46830cae3dfe85d472</code>), not by SignPath. The macOS test builds are not signed.
+      </p>
+
+      <!--& Team roles (required: authors, reviewers, approvers) -->
+      <h2>Team roles</h2>
+      <p>JungleMesh is maintained by a single person, who holds every role:</p>
+      <ul>
+        <li><b>Committers and reviewers:</b> <a href="https://github.com/Elendil-5Mart1">Elendil-5Mart1</a>. Contributions from anyone else are reviewed before they are merged.</li>
+        <li><b>Approvers:</b> <a href="https://github.com/Elendil-5Mart1">Elendil-5Mart1</a>. Every signing request is approved by hand, release by release.</li>
+      </ul>
+      <p>The maintainer's GitHub and SignPath accounts are protected by multi-factor authentication.</p>
+
+      <!--& Privacy (required: link to our policy, since the app does use the network) -->
+      <h2>Privacy</h2>
+      <p>
+        JungleMesh is a peer-to-peer app: it connects to the devices of the people you talk to, and a few optional features contact other
+        services (update checks, media players). The <a href="./privacy.html">privacy policy</a> lists every one of them, what they receive
+        and how to turn them off.
+      </p>
+
+      <!--& Checking a download -->
+      <h2>Checking a download</h2>
+      <ul>
+        <li>On Windows: right-click the installer › <i>Properties</i> › <i>Digital Signatures</i>. A signed release shows <i>SignPath Foundation</i>.</li>
+        <li>GitHub shows the SHA-256 of every file next to it on the release page.</li>
+        <li>
+          If you find a signed file that you think is harmful or was not built from this project, write to
+          <a href="mailto:neuralkink@proton.me">neuralkink@proton.me</a> and to <a href="mailto:support@signpath.io">support@signpath.io</a>.
+        </li>
+      </ul>
+    </main>
+
+    <!--& Footer -->
+    <footer class="footer">
+      <div class="footer__inner wrap">
+        <a class="brand" href="./">
+          <img src="./icon.svg" alt="" width="22" height="22" />
+          <span>JungleMesh</span>
+        </a>
+        <nav class="footer__links" aria-label="Project">
+          <a href="https://github.com/Elendil-5Mart1/JungleMesh">Source code</a>
+          <a href="https://github.com/Elendil-5Mart1/JungleMesh/releases">Releases</a>
+          <a href="./privacy.html">Privacy policy</a>
+          <a href="./code-signing.html">Code signing policy</a>
+          <a href="https://github.com/Elendil-5Mart1/JungleMesh/blob/main/SECURITY.md">Security</a>
+          <a href="https://github.com/Elendil-5Mart1/JungleMesh/blob/main/LICENSE">MIT license</a>
+        </nav>
+        <p class="footer__note">This page has no cookies and no analytics.</p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+JungleMesh: privacy in short
+
+JungleMesh has no account, no server of ours, no analytics, no ads and no telemetry. The project never receives your messages, your contacts or your usage.
+
+What others can see
+- The friends and room members you talk to receive what you send them, and see your IP address: it is peer to peer, with no server in between. Connections are encrypted end to end.
+- The HyperDHT network that helps peers find each other sees your IP address.
+- During calls, Google and Cloudflare STUN servers see your IP address (or only your own TURN relay, if you set one in Settings > Privacy).
+
+Optional, and under your control
+- Update checks contact GitHub at startup and once a day (can be turned off in Settings > Privacy).
+- Embedded players (YouTube, SoundCloud, Spotify, Mixcloud) only load when you click them.
+- When you send a YouTube link, your app fetches its thumbnail from YouTube, so that your friends do not have to.
+
+Your data stays on this computer, unencrypted, in %APPDATA%\JungleMesh: use disk encryption (BitLocker) if this computer could be lost or stolen. Uninstalling keeps that folder, so that a reinstall keeps your identity; Settings > Privacy > Erase all my data deletes it.
+
+Full privacy policy:
+https://elendil-5mart1.github.io/JungleMesh/privacy.html
+
+JungleMesh is free software under the MIT license:
+https://github.com/Elendil-5Mart1/JungleMesh

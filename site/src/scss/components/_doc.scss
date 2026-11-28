@@ -1,0 +1,112 @@
+@use '../abstracts/variables' as *;
+@use '../abstracts/mixins' as *;
+
+//* Text pages (privacy policy, code signing policy): one readable column
+.doc {
+  max-width: 46em;
+  padding-top: $space * 8;
+
+  &__date {
+    margin-top: $space;
+    color: $text-dim;
+    font-family: $font-mono;
+    font-size: 0.85rem;
+  }
+
+  //& Short version, framed like the cards of the landing page
+  &__summary {
+    @include cut-card;
+    margin-top: $space * 4;
+    padding: $space * 3;
+    border-left: 3px solid $accent;
+  }
+
+  h2 {
+    margin: $space * 6 0 $space * 1.5;
+    font-size: 1.35rem;
+  }
+
+  h3 {
+    margin: $space * 3 0 $space;
+    font-size: 1.05rem;
+  }
+
+  p,
+  li {
+    color: $text-muted;
+  }
+
+  p + p,
+  p + ul,
+  ul + p {
+    margin-top: $space * 1.5;
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: $space;
+    padding-left: $space * 2.5;
+  }
+
+  b,
+  strong {
+    color: $text;
+    font-weight: 600;
+  }
+
+  code {
+    font-family: $font-mono;
+    font-size: 0.9em;
+    font-variant-ligatures: none; // JetBrains Mono turns "-<" into an arrow
+    overflow-wrap: anywhere; // the 64-character fingerprint must not overflow on phones
+  }
+
+  //& Who receives what: a table that becomes a list of rows on phones
+  table {
+    width: 100%;
+    margin-top: $space * 2;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+
+  th,
+  td {
+    padding: $space * 1.25 $space * 1.5;
+    border-bottom: 1px solid $line;
+    color: $text-muted;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: $text;
+    font-weight: 600;
+  }
+
+  @include below($bp-phone) {
+    thead {
+      display: none;
+    }
+
+    tr,
+    td {
+      display: block;
+    }
+
+    tr {
+      padding: $space 0;
+      border-bottom: 1px solid $line;
+    }
+
+    td {
+      padding: $space * 0.5 0;
+      border: 0;
+    }
+
+    td:first-child {
+      color: $text;
+      font-weight: 600;
+    }
+  }
+}

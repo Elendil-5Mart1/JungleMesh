@@ -50,7 +50,7 @@ JungleMesh has no telemetry and never talks to a server of ours. Connections and
 - **Hide my IP in voice calls**: calls (voice, video and screen sharing) go through a TURN relay you configure instead of directly to your friends.
 - Hide message text in notifications, hide windows from screen capture, create a new identity, erase all data.
 - **Encrypted backup** of your identity (passphrase-protected file), so losing your computer does not mean losing your friends and rooms.
-- **Update checks** can be turned off: they are the only time the app contacts something other than your peers (GitHub).
+- **Update checks** (GitHub) can be turned off, and embedded players (YouTube, SoundCloud…) only load when you click them. Every service the app may contact, and when, is listed in the [privacy policy](https://elendil-5mart1.github.io/JungleMesh/privacy.html).
 
 For text chat, only a VPN can hide your IP. Data is **not encrypted on disk** by the app: enable your system's disk encryption (BitLocker, FileVault, LUKS) if your computer could be lost or stolen.
 
@@ -78,6 +78,11 @@ npm run dist:linux   # build the AppImage and deb (run it on Linux or in WSL)
 ```
 
 Stack: Electron, React, Zustand, TypeScript, SCSS, Hyperswarm / Hypercore, WebRTC. See [CONTRIBUTING.md](CONTRIBUTING.md) to help. The interface is in English; translations are welcome.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (requested, not active yet: current installers are unsigned).
+What is signed, how, and who approves it: [code signing policy](https://elendil-5mart1.github.io/JungleMesh/code-signing.html).
 
 ## License
 

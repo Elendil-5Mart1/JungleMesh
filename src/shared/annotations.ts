@@ -17,6 +17,12 @@ export const MAX_REACTION_KINDS = 20 // different emojis on one message (anti-sp
 export const isEmoji = (raw: unknown): raw is string =>
   typeof raw === 'string' && raw.length <= 16 && !/\s/.test(raw) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(raw)
 
+// Same emoji, one spelling. Up to 0.4.0 the picker (emojibase 17) wrote 👍 as "👍" + U+FE0F, a variation
+// selector that changes nothing for an emoji that is already shown in color on its own (Emoji_Presentation);
+// emojibase 18 drops it. Without this, a 0.4.0 friend and a 0.4.1 friend would make two separate 👍 bubbles.
+// ❤️ keeps its FE0F: without it, U+2764 is drawn as a black-and-white text heart.
+export const normalizeEmoji = (emoji: string): string => emoji.replace(/(\p{Emoji_Presentation})️/gu, '$1')
+
 //& One annotation applied to one message (returns the same object if nothing changes)
 export const annotate = (m: ChatMessage, a: Annotation): ChatMessage => {
   if (a.id !== m.id || m.system) return m
@@ -31,12 +37,13 @@ export const annotate = (m: ChatMessage, a: Annotation): ChatMessage => {
     if (!m.file || a.by === m.from || m.file.receivedBy?.includes(a.by)) return m
     return { ...m, file: { ...m.file, receivedBy: [...(m.file.receivedBy ?? []), a.by] } }
   }
-  const who = m.reactions?.[a.emoji] ?? []
+  const emoji = normalizeEmoji(a.emoji) // reactions written by 0.4.0 and older may still carry the FE0F
+  const who = m.reactions?.[emoji] ?? []
   if (a.on === who.includes(a.by)) return m
   if (a.on && who.length === 0 && Object.keys(m.reactions ?? {}).length >= MAX_REACTION_KINDS) return m
   const next = a.on ? [...who, a.by] : who.filter((k) => k !== a.by)
-  const reactions = { ...m.reactions, [a.emoji]: next }
-  if (next.length === 0) delete reactions[a.emoji]
+  const reactions = { ...m.reactions, [emoji]: next }
+  if (next.length === 0) delete reactions[emoji]
   return { ...m, reactions }
 }
 

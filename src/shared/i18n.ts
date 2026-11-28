@@ -16,4 +16,5 @@ export const setupI18n = (): Promise<unknown> =>
   })
 
 // Translation outside a React component (main process, utilities)
-export const t = (key: string, options?: TOptions): string => i18n.t(key, options) as string
+// (i18next 27 types refuse `undefined` options: an empty object means the same thing)
+export const t = (key: string, options?: TOptions): string => i18n.t(key, options ?? {}) as string

@@ -213,7 +213,10 @@ const notifier = createNotifier({
 // Reading the clipboard stays refused.
 // The embedded players (YouTube, SoundCloud… in an iframe) only get full screen: microphone, camera and
 // clipboard stay for our own pages.
-const GRANTABLE = new Set(['media', 'clipboard-sanitized-write', 'fullscreen'])
+// 'display-capture' = screen sharing: since Electron 45 it is asked under this name (before: 'media' with no
+// media type). Granting it is not enough to capture: setDisplayMediaRequestHandler below still requires the
+// source the user just clicked in our own picker.
+const GRANTABLE = new Set(['media', 'display-capture', 'clipboard-sanitized-write', 'fullscreen'])
 const grantable = (permission: string, url: string): boolean =>
   GRANTABLE.has(permission) && (permission === 'fullscreen' || fromOurUrl(url))
 const lockPermissions = (): void => {
