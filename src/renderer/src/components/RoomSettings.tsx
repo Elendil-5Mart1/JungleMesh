@@ -1,6 +1,6 @@
 //* "Room settings" modal: the creator manages name, image lifetime and members; everyone can leave
 // (channels are renamed / deleted by right click in the room's navigation)
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Room } from '../../../shared/types'
 import { useTranslation } from 'react-i18next'
 import { Avatar } from '@/components/Avatar'
@@ -20,6 +20,16 @@ export const RoomSettings = ({ room, myKey, onClose }: RoomSettingsProps) => {
   const [error, setError] = useState('')
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [kicking, setKicking] = useState<string | null>(null) // member whose "Remove" was clicked once
+
+  // Escape closes the modal, like the close button
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   // Runs an action and displays the error, if any
   const run = async (action: () => Promise<unknown>): Promise<void> => {
@@ -94,9 +104,14 @@ export const RoomSettings = ({ room, myKey, onClose }: RoomSettingsProps) => {
                   <button
                     type="button"
                     className="modal__danger"
-                    onClick={() => void run(() => window.api.kickFromRoom(room.key, m.key))}
+                    onBlur={() => setKicking(null)}
+                    onClick={() => {
+                      if (kicking !== m.key) return setKicking(m.key) // same double click as in the right-click menu
+                      setKicking(null)
+                      void run(() => window.api.kickFromRoom(room.key, m.key))
+                    }}
                   >
-                    {t('roomSettings.kick')}
+                    {t(kicking === m.key ? 'roomSettings.kickConfirm' : 'roomSettings.kick')}
                   </button>
                 )}
               </div>

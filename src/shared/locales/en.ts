@@ -195,6 +195,7 @@ export const en = {
     "cancel": "Cancel"
   },
   "roomSettings": {
+    "kickConfirm": "Click again to remove",
     "title": "Room settings",
     "roomName": "Room name",
     "save": "Save",
@@ -281,8 +282,15 @@ export const en = {
     "addWord": "Add to dictionary",
     "noSuggestion": "No suggestion"
   },
+  "openLink": {
+    "title": "Open link",
+    "ask": "Open this link in your browser?",
+    "open": "Open in browser",
+    "warning": "Only open links you trust."
+  },
   "composer": {
     "send": "Send",
+    "length": "{{length}} / {{max}} characters",
     "attach": "Attach a file",
     "removeFile": "Remove"
   },

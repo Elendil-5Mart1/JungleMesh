@@ -51,6 +51,16 @@ export const AudioSettings = ({ settings, onChange }: Props) => {
     }
   }, [])
 
+  // Still on this tab? The camera or the microphone can take a second to open: if the tab was left meanwhile,
+  // they are closed at once (nothing would ever do it afterwards)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   // The preview is released when leaving the tab (the camera light turns off)
   useEffect(() => () => preview?.getTracks().forEach((track) => track.stop()), [preview])
 
@@ -61,6 +71,7 @@ export const AudioSettings = ({ settings, onChange }: Props) => {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { deviceId: settings.camId ? { exact: settings.camId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 } }
       })
+      if (!mounted.current) return stream.getTracks().forEach((track) => track.stop())
       setPreview(stream)
       setError('')
       await listDevices() // the names are readable now
@@ -87,6 +98,8 @@ export const AudioSettings = ({ settings, onChange }: Props) => {
           autoGainControl: settings.autoGainControl
         }
       })
+      if (!mounted.current) return stream.getTracks().forEach((track) => track.stop())
+      stopTest.current?.() // two quick clicks: only one test
       const ctx = new AudioContext()
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 512

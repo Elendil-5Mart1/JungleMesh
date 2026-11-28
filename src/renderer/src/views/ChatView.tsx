@@ -6,7 +6,7 @@ import { Composer } from '@/components/Composer'
 import { CallBar } from '@/components/CallBar'
 import { CallStage, type StageMember } from '@/components/CallStage'
 import { CallControls } from '@/components/CallControls'
-import { sendMessage } from '@/utils/sendMessage'
+import { sendMessage, type OnSent } from '@/utils/sendMessage'
 import { useVoice } from '@/voice/useVoice'
 import { useVideoStats, statLines } from '@/voice/useVideoStats'
 import { screenTiles } from '@/voice/screenTiles'
@@ -69,9 +69,9 @@ export const ChatView = ({ friendKey }: { friendKey: string }) => {
     if (friend) document.title = friend.name
   }, [friend?.name])
 
-  const send = async (text: string, files: File[]): Promise<void> => {
+  const send = async (text: string, files: File[], onSent: OnSent): Promise<void> => {
     try {
-      await sendMessage(friendKey, text, files)
+      await sendMessage(friendKey, text, files, onSent)
       setError('')
     } catch (err) {
       setError(cleanError(err))

@@ -2,6 +2,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
+import { MAX_MESSAGE_LENGTH } from '../../../shared/types'
+import type { OnSent } from '@/utils/sendMessage'
 
 // Loaded on first opening: the emoji data is heavy and rarely needed at startup
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -10,11 +12,13 @@ interface ComposerProps {
   disabled: boolean
   placeholder: string
   // Text and staged attachments (sent together, like Discord)
-  onSend: (text: string, files: File[]) => Promise<void>
+  // (onSent: called after each part that left, see utils/sendMessage.ts)
+  onSend: (text: string, files: File[], onSent: OnSent) => Promise<void>
   attachable?: boolean // shows the paperclip and accepts pasted / dropped files
 }
 
 const MAX_FILES = 5 // staged at once
+const COUNT_FROM = MAX_MESSAGE_LENGTH * 0.9 // the character count appears when the limit gets close
 
 export const Composer = ({ disabled, placeholder, onSend, attachable }: ComposerProps) => {
   const { t } = useTranslation()
@@ -103,13 +107,20 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
     inputRef.current?.focus()
   }
 
+  const tooLong = text.length > MAX_MESSAGE_LENGTH
+
   const submit = async (): Promise<void> => {
-    if ((!text.trim() && staged.length === 0) || sendingRef.current) return
+    if ((!text.trim() && staged.length === 0) || tooLong || sendingRef.current) return
     sendingRef.current = true
+    let cleared = false
     try {
-      await onSend(text, staged)
-      setText('') // cleared only if sending succeeded: we do not lose a long message
-      setStaged([])
+      // Removed from the input only once sent: we do not lose a long message. And only what WAS sent:
+      // the text typed (or the files added) while a big file was being copied stays there.
+      await onSend(text, staged, (file) => {
+        if (!cleared) setText((now) => (now.startsWith(text) ? now.slice(text.length) : now))
+        cleared = true
+        if (file) setStaged((now) => now.filter((f) => f !== file))
+      })
     } catch {
       // the error is already displayed by the parent, we just keep the text
     } finally {
@@ -182,6 +193,11 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
         </div>
       )}
       {stageError && <p className="composer__error">{stageError}</p>}
+      {text.length > COUNT_FROM && (
+        <p className={tooLong ? 'composer__error' : 'composer__count'}>
+          {t('composer.length', { length: text.length, max: MAX_MESSAGE_LENGTH })}
+        </p>
+      )}
       <div className="composer__field">
         <textarea
           ref={inputRef}
@@ -226,7 +242,7 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
           type="button"
           className="composer__send-btn"
           title={t('composer.send')}
-          disabled={disabled || (!text.trim() && staged.length === 0)}
+          disabled={disabled || tooLong || (!text.trim() && staged.length === 0)}
           onClick={() => void submit()}
         >
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">

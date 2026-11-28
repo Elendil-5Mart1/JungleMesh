@@ -7,6 +7,7 @@
 //   worker → UI  { event, args }             a core event (state, message…)
 // The same file is bundled by scripts/build-worker.mjs, which maps node:* to bare-*.
 import b4a from 'b4a'
+import { createLineReader } from '../src/lines'
 import { scryptAsync } from '@noble/hashes/scrypt.js'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -140,7 +141,6 @@ interface Request {
 //& Entry point (called by the bare-stow harness with the IPC stream)
 export const start = (ipc: any) => {
   let core: P2PCore | null = null
-  let buffered = '' // IPC chunks are not aligned on messages: keep the incomplete end
 
   const send = (msg: unknown) => ipc.write(b4a.from(JSON.stringify(msg) + '\n'))
 
@@ -314,15 +314,7 @@ export const start = (ipc: any) => {
     }
   }
 
-  ipc.on('data', (chunk: Uint8Array) => {
-    buffered += b4a.toString(chunk)
-    let end: number
-    while ((end = buffered.indexOf('\n')) !== -1) {
-      const line = buffered.slice(0, end)
-      buffered = buffered.slice(end + 1)
-      if (line) handle(JSON.parse(line))
-    }
-  })
+  ipc.on('data', createLineReader((line) => void handle(JSON.parse(line))))
 
   // App in the background: react-native-bare-kit suspends the worklet by itself (AppState), and Bare
   // tells us first. The swarm is suspended then resumed, otherwise its sockets and DHT routes, frozen

@@ -1,11 +1,12 @@
 //* Common tools for Hypercore logs (private messages AND rooms)
 import type { Avatar, CallEvent, ChannelKind, ChatMessage, Thumbs } from '../../shared/types'
+import { MAX_MESSAGE_LENGTH } from '../../shared/types'
 import { isEmoji, type Annotation } from '../../shared/annotations'
 import { MAX_THUMBS, YT_ID } from '../../shared/embeds'
 
 const CALL_EVENTS: CallEvent[] = ['declined']
 
-export const MAX_MESSAGE_LENGTH = 4000
+export { MAX_MESSAGE_LENGTH }
 export const MAX_AVATAR_LENGTH = 100_000 // ~75 KB of image: large for 128×128
 // No limit for a shared file (each recipient only downloads it on request, block by block). This one is for what
 // must fit in memory: an image shown in the chat, a sound for the player. Beyond it, it is a plain file to download.
@@ -158,8 +159,9 @@ const processed = new WeakMap<object, number>()
 //& Calls onNew(from) every time new entries are available locally
 // (written by me, or received through replication). Entries already present when
 // this is called are considered processed: read them with readRaw(core, 0).
-export const watchJournal = (core: any, onNew: (from: number) => void | Promise<void>): void => {
-  processed.set(core, core.contiguousLength)
+// `from`: the caller already handled that many entries, and awaited since: those that arrived meanwhile come at once.
+export const watchJournal = (core: any, onNew: (from: number) => void | Promise<void>, from?: number): void => {
+  processed.set(core, from ?? core.contiguousLength)
   const onUpdate = async (): Promise<void> => {
     const from = processed.get(core) ?? 0
     if (core.contiguousLength <= from) return
@@ -170,6 +172,7 @@ export const watchJournal = (core: any, onNew: (from: number) => void | Promise<
   }
   core.on('append', onUpdate) // new entry written (by me) or announced (by a peer)
   core.on('download', onUpdate) // block received from a peer
+  if (from !== undefined) void onUpdate()
 }
 
 // Raw entries available without waiting for the network (contiguousLength = no gap).
@@ -201,8 +204,9 @@ export const toMessage = (raw: unknown, author: string): ChatMessage | null => {
   if (typeof entry.text !== 'string' || typeof entry.id !== 'string') return null
   const file = entry.file === undefined ? undefined : cleanFile(entry.file)
   if (entry.file !== undefined && !file) return null // malformed attachment: the whole message is ignored
-  if (file) {
-    if (knownFiles.size >= MAX_KNOWN_FILES) knownFiles.delete(knownFiles.keys().next().value as string)
+  if (file && (knownFiles.get(file.core)?.author ?? author) === author) {
+    // (a file keeps its first author: a later message pointing at someone else's file does not take it over)
+    if (knownFiles.size >= MAX_KNOWN_FILES && !knownFiles.has(file.core)) knownFiles.delete(knownFiles.keys().next().value as string)
     knownFiles.set(file.core, { ...file, author, id: entry.id.slice(0, 64) })
   }
   // A bad thumbnail is only dropped: the message itself stays readable
@@ -220,8 +224,9 @@ export const toMessage = (raw: unknown, author: string): ChatMessage | null => {
 
 //& Deletion: Hypercore is append-only, so deleting = the author appends a "tombstone" to THEIR OWN log.
 // Readers hide the message. The log is the author's, so nobody can delete someone else's message.
-// An attached image is then freed from the disk: its key goes to `orphanFiles` (emptied by the core).
-export const orphanFiles = new Set<string>()
+// An attached image is then freed from the disk: its key goes to `orphanFiles`, with the author of the deletion
+// (emptied by the core).
+export const orphanFiles = new Map<string, string>()
 
 const deletionOf = (raw: unknown): { id: string; file?: string } | null => {
   const e = raw as Partial<{ type: string; id: unknown; file: unknown }> | null
@@ -236,7 +241,7 @@ export const deletedIds = (raws: unknown[], author: string): string[] => {
     const d = deletionOf(raw)
     if (!d) continue
     ids.push(d.id)
-    if (d.file && knownFiles.get(d.file)?.author === author) orphanFiles.add(d.file)
+    if (d.file && knownFiles.get(d.file)?.author === author) orphanFiles.set(d.file, author)
   }
   return ids
 }

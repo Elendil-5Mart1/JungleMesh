@@ -7,7 +7,7 @@
 // user's file the same way, so the whole file is never in memory. Only what must be in memory (an image shown
 // in the chat, a sound for the player) stays under MAX_INLINE_SIZE (see cleanFile in journal.ts).
 import { randomUUID } from 'node:crypto'
-import { open, rm } from 'node:fs/promises'
+import { open, rename, rm } from 'node:fs/promises'
 import b4a from 'b4a'
 import { t } from '../../shared/i18n'
 import {
@@ -23,6 +23,7 @@ import {
 const CHUNK = 64 * 1024
 const FETCH_TIMEOUT = 30_000 // ms to receive the first block (the sender may be offline)
 const APPEND_BATCH = 16 // blocks written to the log at once (1 MB) when copying a file from the disk
+const MAX_CACHE = 64 * 1024 * 1024 // bytes of images kept in memory (beyond that, the oldest ones are read again from the disk)
 const PROGRESS_STEPS = 200 // progress reports per transfer at most (one per block would flood the windows)
 
 // What the bytes really are, from their first bytes (the declared type is never trusted)
@@ -46,7 +47,13 @@ const sniffMime = (bytes: Buffer): string | null => {
 
 export class FileManager {
   private store: any
-  private cache = new Map<string, Promise<Buffer>>() // image core key → bytes being read or already read
+  // Image core key → bytes being read or already read (least recently shown first)
+  private cache = new Map<string, Promise<Buffer>>()
+  // One session per log, kept open: opening a new one at each read piled them up. Not closed after a read either:
+  // 8 s after its last session closes, Corestore closes the log even if a peer has just started to download it
+  // (seen in e2e-files: the transfer stopped). Only release() closes, once there is nothing left to serve.
+  private opened = new Map<string, any>()
+  private freed = new Set<string>() // logs already freed since the start: the periodic purge does not reopen them
   private onProgress: (coreKey: string, done: number, total: number) => void
 
   constructor(store: any, onProgress: (coreKey: string, done: number, total: number) => void) {
@@ -91,25 +98,41 @@ export class FileManager {
 
   private async publishBlocks(name: string, chunks: AsyncIterable<Buffer>): Promise<SharedFile> {
     const core = this.store.get({ name: `file:${randomUUID()}`, valueEncoding: 'binary' })
-    await core.ready()
     let size = 0
-    let mime: string | null = null
-    let batch: Buffer[] = []
-    for await (const block of chunks) {
-      if (size === 0) mime = sniffMime(block) // the first block is enough to recognize the format
-      size += block.length
-      batch.push(block)
-      if (batch.length === APPEND_BATCH) {
-        await core.append(batch)
-        batch = []
+    try {
+      await core.ready()
+      let mime: string | null = null
+      let batch: Buffer[] = []
+      for await (const block of chunks) {
+        if (size === 0) mime = sniffMime(block) // the first block is enough to recognize the format
+        size += block.length
+        batch.push(block)
+        if (batch.length === APPEND_BATCH) {
+          await core.append(batch)
+          batch = []
+        }
       }
-    }
-    if (batch.length > 0) await core.append(batch)
-    if (size < 1) {
+      if (batch.length > 0) await core.append(batch)
+      if (size < 1) throw new Error(t('err.fileEmpty'))
+      const key = b4a.toString(core.key, 'hex')
+      this.opened.set(key, core)
+      return { core: key, name, size, mime: mime ?? 'application/octet-stream' }
+    } catch (err) {
+      if (core.length > 0) await core.clear(0, core.length).catch(() => {}) // copy interrupted: no half file left
       await core.close().catch(() => {})
-      throw new Error(t('err.fileEmpty'))
+      throw err
     }
-    return { core: b4a.toString(core.key, 'hex'), name, size, mime: mime ?? 'application/octet-stream' }
+  }
+
+  // The (only) session on an existing log
+  private async session(coreKey: string): Promise<any> {
+    let core = this.opened.get(coreKey)
+    if (!core) {
+      core = this.store.get({ key: b4a.from(coreKey, 'hex'), valueEncoding: 'binary' })
+      this.opened.set(coreKey, core)
+    }
+    await core.ready()
+    return core
   }
 
   // Reads all the bytes of an image or a sound announced by a message (the only ones under MAX_INLINE_SIZE).
@@ -122,10 +145,22 @@ export class FileManager {
     let pending = this.cache.get(coreKey)
     if (!pending) {
       pending = this.fetch(info)
-      this.cache.set(coreKey, pending)
       pending.catch(() => this.cache.delete(coreKey)) // a failure (sender offline) can be retried
     }
+    this.cache.delete(coreKey) // put back at the end: the most recently shown
+    this.cache.set(coreKey, pending)
+    this.trimCache()
     return pending
+  }
+
+  private trimCache(): void {
+    const sizeOf = (key: string): number => knownFiles.get(key)?.size ?? 0
+    let total = [...this.cache.keys()].reduce((sum, key) => sum + sizeOf(key), 0)
+    for (const key of this.cache.keys()) {
+      if (total <= MAX_CACHE || this.cache.size === 1) return
+      total -= sizeOf(key)
+      this.cache.delete(key)
+    }
   }
 
   private async fetch(info: SharedFile): Promise<Buffer> {
@@ -134,25 +169,36 @@ export class FileManager {
     return Buffer.concat(parts)
   }
 
-  // "Download": the blocks go straight into the user's file, any size (a failed transfer leaves no half file)
+  // "Download": the blocks go straight to the disk, any size, into a temporary file next to the chosen one.
+  // It takes its name at the very end: a failed transfer leaves no half file, and does not destroy the file
+  // the user agreed to replace.
   async saveTo(coreKey: string, filePath: string): Promise<void> {
     const info = knownFiles.get(coreKey)
     if (!info) throw new Error(t('err.fileUnknown'))
-    const handle = await open(filePath, 'w')
+    const part = `${filePath}.${randomUUID().slice(0, 8)}.part`
+    const handle = await open(part, 'w')
     try {
-      for await (const block of this.blocks(info)) await handle.write(block)
+      for await (const block of this.blocks(info)) {
+        // A nearly full disk can write only a part of the block, without an error
+        for (let done = 0; done < block.length; ) {
+          const { bytesWritten } = await handle.write(block, done)
+          if (bytesWritten < 1) throw new Error(t('err.fileUnavailable'))
+          done += bytesWritten
+        }
+      }
       await handle.close()
+      await rename(part, filePath)
     } catch (err) {
       await handle.close().catch(() => {})
-      await rm(filePath, { force: true }).catch(() => {})
+      await rm(part, { force: true }).catch(() => {})
       throw err
     }
   }
 
   // The blocks of a file, in order, checked against what the message announced (the progress is reported on the way)
   private async *blocks(info: SharedFile): AsyncGenerator<Buffer> {
-    const core = this.store.get({ key: b4a.from(info.core, 'hex'), valueEncoding: 'binary' })
-    await core.ready()
+    this.freed.delete(info.core)
+    const core = await this.session(info.core)
     const expected = Math.ceil(info.size / CHUNK)
 
     // We wait for the sender (the log's length is announced when we are connected to them)
@@ -188,8 +234,8 @@ export class FileManager {
   // A RECEIVED file whose bytes now live elsewhere (saved by the user, or read by the player): its blocks are
   // freed. Never my own file: its log is the original, the others still download it from me.
   async releaseCopy(coreKey: string): Promise<void> {
-    const core = this.store.get({ key: b4a.from(coreKey, 'hex'), valueEncoding: 'binary' })
-    await core.ready()
+    if (this.freed.has(coreKey)) return
+    const core = await this.session(coreKey)
     if (!core.writable) await this.release(coreKey)
   }
 
@@ -207,9 +253,17 @@ export class FileManager {
   // and when an image has expired). The log stays known: if the sender is online it can be fetched again.
   async release(coreKey: string): Promise<void> {
     this.cache.delete(coreKey)
-    const core = this.store.get({ key: b4a.from(coreKey, 'hex'), valueEncoding: 'binary' })
-    await core.ready()
-    if (core.length > 0) await core.clear(0, core.length).catch(() => {})
+    if (this.freed.has(coreKey)) return
+    this.freed.add(coreKey)
+    try {
+      const core = await this.session(coreKey)
+      if (core.length > 0) await core.clear(0, core.length)
+      this.opened.delete(coreKey)
+      await core.close()
+    } catch (err) {
+      this.freed.delete(coreKey) // tried again at the next purge
+      console.error('release failed', err)
+    }
   }
 
   // Image ready to display: only after checking the real type and the dimensions (decompression bomb)

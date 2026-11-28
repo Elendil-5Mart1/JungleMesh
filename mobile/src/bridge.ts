@@ -5,12 +5,12 @@ import b4a from 'b4a'
 import { AppState, type AppStateStatus } from 'react-native'
 import { Worklet } from 'react-native-bare-kit'
 import worker from 'expo-bare-kit/workers/worker/index'
+import { createLineReader } from './lines'
 
 type Listener = (...args: any[]) => void
 
 let ipc: any = null
 let nextId = 1
-let buffered = '' // IPC chunks are not aligned on messages: keep the incomplete end
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>()
 const listeners = new Map<string, Set<Listener>>()
 
@@ -34,15 +34,7 @@ let starting: Promise<void> | null = null
 export const startWorker = (): Promise<void> => {
   starting ??= worker.start().then(({ ipc: stream }) => {
     ipc = stream
-    ipc.on('data', (chunk: Uint8Array) => {
-      buffered += b4a.toString(chunk)
-      let end: number
-      while ((end = buffered.indexOf('\n')) !== -1) {
-        const line = buffered.slice(0, end)
-        buffered = buffered.slice(end + 1)
-        if (line) onLine(line)
-      }
-    })
+    ipc.on('data', createLineReader(onLine))
   })
   return starting
 }

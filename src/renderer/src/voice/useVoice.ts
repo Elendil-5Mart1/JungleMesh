@@ -40,15 +40,15 @@ export const useVoice = (roomKey: string, myKey: string | undefined, voice: Reco
       try {
         await session.start()
       } catch (err) {
-        if (sessionRef.current === session) {
-          sessionRef.current = null
-          session.stop()
-          setActiveChan(null)
-          setStatus(null)
-        }
+        if (sessionRef.current !== session) return // already replaced or hung up: its error no longer matters
+        sessionRef.current = null
+        session.stop()
+        setActiveChan(null)
+        setStatus(null)
         setError(cleanError(err))
         return
       }
+      if (sessionRef.current !== session) return // hung up while the microphone was starting
       // Camera refused or busy: the call goes on as a voice call, with the error displayed
       if (camera) await session.setCamera(true).catch((err) => setError(cleanError(err)))
     },

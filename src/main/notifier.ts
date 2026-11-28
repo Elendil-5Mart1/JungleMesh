@@ -138,9 +138,16 @@ export const createNotifier = (deps: NotifierDeps) => {
     for (const key of now) ringing.add(key)
     stopFlash()
     const ring = ringing.size > 0 && deps.settings().ringtone
+    if (ringWindow?.isDestroyed()) ringWindow = null // closed while ringing: another window takes over
     if (ring && !ringWindow) {
-      ringWindow = getWindow('home') ?? allWindows()[0] ?? null
-      ringWindow?.webContents.send('notify:ring', true)
+      const win = getWindow('home') ?? allWindows()[0] ?? null
+      ringWindow = win
+      const play = (): void => {
+        if (ringWindow === win && !win?.isDestroyed()) win?.webContents.send('notify:ring', true)
+      }
+      // No window open (app in the tray): it is the popup we just opened, which is not listening yet
+      if (win?.webContents.isLoading()) win.webContents.once('did-finish-load', play)
+      else play()
     } else if (!ring && ringWindow) {
       if (!ringWindow.isDestroyed()) ringWindow.webContents.send('notify:ring', false)
       ringWindow = null
@@ -210,6 +217,12 @@ export const createNotifier = (deps: NotifierDeps) => {
       }
       // Accepted or declined: we forget it (it may notify again later)
       for (const id of knownInvites) if (!current.has(id)) knownInvites.delete(id)
+      // Friend removed, room left or deleted: its counter goes too (nothing is left to click on to read it,
+      // the red badge would stay for ever)
+      const known = new Set([...state.friends.map((f) => f.key), ...state.rooms.map((r) => r.key)])
+      const gone = Object.keys(unread).filter((key) => !known.has(key))
+      for (const key of gone) delete unread[key]
+      if (gone.length > 0) changed()
       updateRing(state)
     },
 

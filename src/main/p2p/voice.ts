@@ -45,7 +45,10 @@ const sameSpot = (a: Spot | null | undefined, room: string, chan: string): boole
 export class VoiceManager {
   private host: VoiceHost
   private local: Spot | null = null // the voice channel where I am (only one at a time, like Discord)
-  private remote = new Map<string, Spot>() // member → the channel they are in
+  // Connected peer → the channel they say they are in. Stored even if we do not know them as a member (yet): the
+  // announcement can arrive before the registry entry that signs them up. Everything that READS it checks the members.
+  private remote = new Map<string, Spot>()
+  private told = new Set<string>() // peers who know where I am: the ones to tell when I leave, even kicked out
 
   constructor(host: VoiceHost) {
     this.host = host
@@ -55,7 +58,7 @@ export class VoiceManager {
   participants(room: string): Record<string, string[]> {
     const out: Record<string, string[]> = {}
     if (this.local?.room === room) (out[this.local.chan] ??= []).push(this.host.me())
-    for (const [key, spot] of this.remote) if (spot.room === room) (out[spot.chan] ??= []).push(key)
+    for (const [key, spot] of this.present(room)) (out[spot.chan] ??= []).push(key)
     return out
   }
 
@@ -63,7 +66,7 @@ export class VoiceManager {
   sharing(room: string): string[] {
     const out: string[] = []
     if (this.local?.room === room && this.local.screen) out.push(this.host.me())
-    for (const [key, spot] of this.remote) if (spot.room === room && spot.screen) out.push(key)
+    for (const [key, spot] of this.present(room)) if (spot.screen) out.push(key)
     return out
   }
 
@@ -88,6 +91,7 @@ export class VoiceManager {
     const { room } = this.local
     this.local = null
     this.announce(room, null)
+    this.told.clear()
     this.host.changed()
   }
 
@@ -102,29 +106,33 @@ export class VoiceManager {
   // Forwards a signaling message to a participant of the same channel
   signal(to: string, room: string, chan: string, data: unknown): void {
     if (!sameSpot(this.local, room, chan) || !sameSpot(this.remote.get(to), room, chan)) return
+    if (!this.host.members(room).includes(to)) return
     this.host.send(to, { type: 'voice-signal', room, chan, data })
   }
 
   // Refuses a call: we tell the people waiting in it (we are not in it ourselves)
   decline(room: string): void {
     if (!this.host.members(room).includes(this.host.me())) return
-    for (const [key, spot] of this.remote) if (spot.room === room) this.host.send(key, { type: 'voice-decline', room })
+    for (const [key] of this.present(room)) this.host.send(key, { type: 'voice-decline', room })
   }
 
   //& Reception
   onControl(from: string, raw: unknown): void {
     const msg = raw as Partial<{ type: string; room: string; chan: string | null; screen: unknown; data: unknown }>
     if (typeof msg?.room !== 'string' || !HEX_KEY.test(msg.room)) return
-    // Only room members count: a stranger can neither appear nor write to us
-    const members = this.host.members(msg.room)
-    if (!members.includes(from) || !members.includes(this.host.me())) return
-
     if (msg.type === 'voice-state') {
       if (msg.chan !== null && (typeof msg.chan !== 'string' || msg.chan.length > 64)) return
-      if (msg.chan === null) this.remote.delete(from)
-      else this.remote.set(from, { room: msg.room, chan: msg.chan, screen: msg.screen === true })
-      this.host.changed()
+      // "I left" only counts for the room they were in (one entry per peer: nothing to flood)
+      if (msg.chan === null) {
+        if (this.remote.get(from)?.room !== msg.room) return
+        this.remote.delete(from)
+      } else this.remote.set(from, { room: msg.room, chan: msg.chan, screen: msg.screen === true })
+      return this.host.changed()
     }
+
+    // Only room members count: a stranger can neither appear (see present) nor write to us
+    const members = this.host.members(msg.room)
+    if (!members.includes(from) || !members.includes(this.host.me())) return
 
     if (msg.type === 'voice-signal') {
       if (typeof msg.chan !== 'string') return
@@ -140,26 +148,43 @@ export class VoiceManager {
 
   // A peer just connected: we tell them where we are
   onPeerReady(key: string): void {
-    if (this.local && this.host.members(this.local.room).includes(key)) {
-      this.host.send(key, { type: 'voice-state', ...this.local })
-    }
+    if (this.local && this.host.members(this.local.room).includes(key)) this.tell(key)
+  }
+
+  // Someone signed up while I am in the call: they were already connected, so no Hello will tell them where I am.
+  // (Without this, they saw an empty channel, and could not be heard in it, until the next reconnection.)
+  onMembersChanged(): void {
+    if (!this.local) return
+    for (const key of this.host.members(this.local.room)) if (key !== this.host.me() && !this.told.has(key)) this.tell(key)
   }
 
   // A peer disconnected: they are no longer in any channel
   onPeerGone(key: string): void {
+    this.told.delete(key)
     if (this.remote.delete(key)) this.host.changed()
   }
 
-  // A room disappeared (left, removed): we forget its presences
-  onRoomGone(room: string): void {
-    if (this.local?.room === room) this.local = null
-    for (const [key, spot] of this.remote) if (spot.room === room) this.remote.delete(key)
+  //& Internal
+  // Members of this room (and only them) who are in one of its channels
+  private *present(room: string): Generator<[string, Spot]> {
+    const members = new Set(this.host.members(room))
+    for (const [key, spot] of this.remote) if (spot.room === room && members.has(key)) yield [key, spot]
   }
 
-  //& Internal
+  // Tells one peer where I am
+  private tell(key: string): void {
+    if (this.local && this.host.send(key, { type: 'voice-state', ...this.local })) this.told.add(key)
+  }
+
+  // Where I am, to the members; "I left" also goes to those told earlier: once kicked out (or the room left),
+  // I no longer know its members, and they would keep seeing me in the call
   private announce(room: string, chan: string | null): void {
-    for (const key of this.host.members(room)) {
-      if (key !== this.host.me()) this.host.send(key, { type: 'voice-state', room, chan, screen: this.local?.screen ?? false })
+    if (chan !== null) {
+      for (const key of this.host.members(room)) if (key !== this.host.me()) this.tell(key)
+      return
+    }
+    for (const key of new Set([...this.told, ...this.host.members(room)])) {
+      if (key !== this.host.me()) this.host.send(key, { type: 'voice-state', room, chan: null, screen: false })
     }
   }
 }

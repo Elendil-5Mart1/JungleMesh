@@ -55,7 +55,7 @@ if (!firstInstance) app.exit(0)
 // (app.relaunch starts the new instance once the old one has exited: the lock is free again by then)
 const reset = process.argv.find((a) => a.startsWith('--reset='))?.split('=')[1]
 // identity: key, contacts, rooms, caches. "identity" keeps the profile (name/avatar), settings and window positions.
-if (firstInstance && (reset === 'identity' || reset === 'all')) wipeData(app.getPath('userData'), reset, ['settings.json', 'windowState.json'])
+if (firstInstance && (reset === 'identity' || reset === 'all')) wipeData(app.getPath('userData'), reset, ['settings.json', 'windowState.json', 'sounds'])
 
 //& Import of a backup: the swap happens here too, before the P2P core opens anything
 if (firstInstance) applyRestore(app.getPath('userData'))
@@ -337,14 +337,14 @@ ipcMain.handle('files:save', async (e, convId: string, coreKey: string, name: st
   if (canceled || !filePath) return false
   await core.saveFile(key, filePath)
   void core.confirmReceived(conv, key).catch((err) => console.error('receipt failed', err))
-  void core.releaseFile(key) // the user's copy is the one that counts: we free the app's own storage
+  void core.releaseFile(key).catch((err) => console.error('release failed', err)) // the user's copy is the one that counts: we free the app's own storage
   return true
 })
 // Audio player: the bytes go to the window (a Blob there), then the app's copy is freed like after a download
 ipcMain.handle('files:audio', async (_e, coreKey: string) => {
   const key = asKey(coreKey)
   const audio = await core.audioBytes(key)
-  void core.releaseFile(key)
+  void core.releaseFile(key).catch((err) => console.error('release failed', err))
   return audio
 })
 ipcMain.handle('rooms:setImageTtl', (_e, room: string, hours: number | null) => core.setRoomImageTtl(asKey(room), hours))
@@ -507,7 +507,8 @@ ipcMain.handle('backup:import', async (e, passphrase: unknown) => {
   if (response !== 0) return false
   stageRestore(app.getPath('userData'), data)
   await core.stop()
-  app.relaunch()
+  // (without the --reset=… of an earlier relaunch, which would erase what we are importing)
+  app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith('--reset=')) })
   app.exit(0)
   return true
 })
@@ -549,11 +550,11 @@ core.on('state', (state: CoreState) => {
   broadcast('core:state', state)
   notifier.onState(state)
   tray?.refresh() // online friends / new rooms in the menu
-  // Room left or removed from: its window no longer has a reason to exist
-  const roomKeys = new Set(state.rooms.map((r) => r.key))
+  // Room left or removed from, friend removed: its window no longer has a reason to exist
+  const known = new Set([...state.rooms.map((r) => `room:${r.key}`), ...state.friends.map((f) => `chat:${f.key}`)])
   for (const win of allWindows()) {
     const id = getWindowId(win)
-    if (id?.startsWith('room:') && !roomKeys.has(id.slice(5))) win.close()
+    if ((id?.startsWith('room:') || id?.startsWith('chat:')) && !known.has(id)) win.close()
   }
 })
 core.on('voice-signal', (signal) => broadcast('voice:signal', signal))

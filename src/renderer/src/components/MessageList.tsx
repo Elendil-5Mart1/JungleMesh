@@ -1,6 +1,6 @@
 //* Scrolling message list, shared by DMs and rooms
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { ChatMessage } from '../../../shared/types'
+import { MAX_MESSAGE_LENGTH, type ChatMessage } from '../../../shared/types'
 import { Avatar } from '@/components/Avatar'
 import { Markdown } from '@/components/Markdown'
 import { FileCard } from '@/components/FileCard'
@@ -55,7 +55,7 @@ const EditBox = ({ initial, onSave, onCancel }: { initial: string; onSave: (text
     if (e.key === 'Escape') onCancel()
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      onSave(text)
+      if (text.length <= MAX_MESSAGE_LENGTH) onSave(text)
     }
   }
   return (
@@ -69,7 +69,9 @@ const EditBox = ({ initial, onSave, onCancel }: { initial: string; onSave: (text
         // cursor at the end of the text, not at the start
         onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
       />
-      <p className="message__edit-hint">{t('message.editHint')}</p>
+      <p className="message__edit-hint">
+        {text.length > MAX_MESSAGE_LENGTH ? t('composer.length', { length: text.length, max: MAX_MESSAGE_LENGTH }) : t('message.editHint')}
+      </p>
     </div>
   )
 }

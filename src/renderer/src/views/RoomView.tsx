@@ -19,7 +19,7 @@ import { Splitter, useColumnWidth } from '@/components/Splitter'
 import { ContextMenu, MenuItem, MenuVolume, type MenuSpot } from '@/components/ContextMenu'
 import { Icon } from '@/components/Icon'
 import { getVoiceVolume, saveVoiceVolume } from '@/utils/voiceVolume'
-import { sendMessage } from '@/utils/sendMessage'
+import { sendMessage, type OnSent } from '@/utils/sendMessage'
 
 const EMPTY: never[] = [] // stable reference: avoids an infinite re-render with Zustand
 
@@ -130,8 +130,8 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
     }
   }
 
-  const send = async (text: string, files: File[]): Promise<void> => {
-    if (!(await run(() => sendMessage(roomKey, text, files, channel.id)))) throw new Error('send failed') // keeps the text
+  const send = async (text: string, files: File[], onSent: OnSent): Promise<void> => {
+    if (!(await run(() => sendMessage(roomKey, text, files, onSent, channel.id)))) throw new Error('send failed') // keeps the text
   }
 
   const createChannel = async (e: FormEvent): Promise<void> => {

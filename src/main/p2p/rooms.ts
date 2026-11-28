@@ -73,6 +73,7 @@ interface RoomRuntime {
   cores: Map<string, any> // member → their log
   removedAt: Map<string, number> // former member → date of their removal (ignores their old requests)
   enrolling: Set<string> // (creator) members being signed up, avoids duplicates
+  removing: Set<string> // (creator) members being removed, same reason
   active: boolean
 }
 
@@ -478,6 +479,7 @@ export class RoomManager {
       cores: new Map(),
       removedAt: new Map(),
       enrolling: new Set(),
+      removing: new Set(),
       active: false
     }
     this.rooms.set(saved.key, rt)
@@ -498,21 +500,23 @@ export class RoomManager {
       rt.ownerCore.download({ start: 0, end: -1 })
       rt.myCore = this.host.store.get({ name: rt.saved.coreName, valueEncoding: 'json' })
       await rt.myCore.ready()
-      watchJournal(rt.myCore, async (from) => this.emitFrom(rt, rt.myCore, this.host.me().key, from))
+      watchJournal(rt.myCore, async (from) => void (await this.emitFrom(rt, rt.myCore, this.host.me().key, from)))
     }
 
     // Registry already on disk, then watching for new entries
-    await this.applyRegistry(rt, await readRaw(rt.ownerCore))
+    const known = await readRaw(rt.ownerCore)
+    await this.applyRegistry(rt, known)
     // The registry already said "deleted" or "removed" (while we were offline): the room is forgotten,
     // its topic must not be joined again
     if (!rt.active) return
-    watchJournal(rt.ownerCore, async (from) => {
+    const onRegistry = async (from: number): Promise<void> => {
       const raws = await readRaw(rt.ownerCore, from)
       await this.applyRegistry(rt, raws)
       for (const msg of withoutDeleted(raws, this.ownerEntriesToMessages(rt, raws, from), rt.saved.owner)) this.post(rt, msg)
       for (const id of deletedIds(raws, rt.saved.owner)) this.postDeleted(rt, id, rt.saved.owner)
       for (const a of annotationsOf(raws, rt.saved.owner)) this.postAnnotated(rt, a)
-    })
+    }
+    watchJournal(rt.ownerCore, onRegistry, known.length) // entries received while `known` was applied are not skipped
 
     // The topic = the registry's discoveryKey: only those who know the room can find it
     this.host.swarm.join(rt.ownerCore.discoveryKey, { client: true, server: true })
@@ -609,6 +613,7 @@ export class RoomManager {
         // Their log stays in rt.cores (already watched): forgetting it would make a second watcher if they
         // come back, and every message would then be notified twice. post() and getHistory() hide it.
         rt.members.delete(entry.key)
+        rt.removing.delete(entry.key)
         rt.removedAt.set(entry.key, ts)
         if (entry.key === me) removedMe = true // decided after the loop (a later sign-up may cancel it)
         dirty = true
@@ -680,6 +685,8 @@ export class RoomManager {
   }
 
   private async removeMember(rt: RoomRuntime, member: Member, reason: 'left' | 'kicked'): Promise<void> {
+    if (rt.removing.has(member.key)) return // already written, the registry has not been read again yet
+    rt.removing.add(member.key)
     const name = this.host.displayName(member.key) ?? member.name
     await rt.ownerCore.append({
       type: 'member-remove',
@@ -726,16 +733,18 @@ export class RoomManager {
     await core.ready()
     core.download({ start: 0, end: -1 })
     watchJournal(core, async (from) => {
-      await this.emitFrom(rt, core, member.key, from)
-      await this.handleMemberEntries(rt, member.key, await readRaw(core, from)) // (creator) 'join' / 'leave'
+      // Read once: entries arriving during the first await have their own update, they would be handled twice
+      const raws = await this.emitFrom(rt, core, member.key, from)
+      await this.handleMemberEntries(rt, member.key, raws) // (creator) 'join' / 'leave'
     })
   }
 
-  private async emitFrom(rt: RoomRuntime, core: any, author: string, from: number): Promise<void> {
+  private async emitFrom(rt: RoomRuntime, core: any, author: string, from: number): Promise<unknown[]> {
     const raws = await readRaw(core, from)
     for (const msg of messagesOf(raws, author)) this.post(rt, msg)
     for (const id of deletedIds(raws, author)) this.postDeleted(rt, id, author)
     for (const a of annotationsOf(raws, author)) this.postAnnotated(rt, a)
+    return raws
   }
 
   // An edit or a reaction: forwarded to the windows with the same guards as post (its author = a.by)

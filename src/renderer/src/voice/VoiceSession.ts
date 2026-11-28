@@ -188,11 +188,14 @@ export class VoiceSession {
     } catch (err) {
       throw new Error(micError(err))
     }
+    // Hung up (or window closed) while the microphone was starting: released right away, and nobody sees us
+    // in the call. Otherwise the microphone stayed open, in a call with no button left to leave it.
+    if (this.stopped) return this.stream.getTracks().forEach((track) => track.stop())
     void this.ctx.resume()
     this.watch(this.myKey, this.stream)
     this.timer = setInterval(() => this.measure(), 100)
     await window.api.voiceJoin(this.roomKey, this.chanId)
-    this.update({ phase: 'live' })
+    if (!this.stopped) this.update({ phase: 'live' })
   }
 
   //& Participants: called on every change of the channel's list (keys, me included)

@@ -502,9 +502,14 @@ export class P2PCore extends EventEmitter {
     return peer ? [this.publicKey, peer] : []
   }
 
+  // Is this a voice channel (or a 1-to-1 call) I can be in right now?
+  private canTalk(roomKey: string, channelId: string): boolean {
+    if (channelId === DM_CALL && this.callPeer(roomKey)) return true
+    return this.rooms.isVoiceChannel(roomKey, channelId) && this.rooms.memberKeys(roomKey).length > 0
+  }
+
   voiceJoin(roomKey: string, channelId: string): void {
-    const isCall = channelId === DM_CALL && !!this.callPeer(roomKey)
-    if (!isCall && !this.rooms.isVoiceChannel(roomKey, channelId)) throw new Error(t('err.notVoiceChannel'))
+    if (!this.canTalk(roomKey, channelId)) throw new Error(t('err.notVoiceChannel'))
     this.voice.join(roomKey, channelId)
   }
 
@@ -656,11 +661,18 @@ export class P2PCore extends EventEmitter {
     void this.flushOrphans()
   }
 
+  // My own file (writable log) is only freed by a deletion of MINE: otherwise a peer could post a message that
+  // points at my file, delete it, and my app would erase the original.
   private async flushOrphans(): Promise<void> {
-    for (const key of [...orphanFiles]) {
+    for (const [key, author] of [...orphanFiles]) {
       orphanFiles.delete(key)
-      await this.files.release(key).catch(() => {})
+      await this.free(key, author).catch((err) => console.error('release failed', err))
     }
+  }
+
+  // Frees a file announced by `author`
+  private free(coreKey: string, author: string): Promise<void> {
+    return author === this.publicKey ? this.files.release(coreKey) : this.files.releaseCopy(coreKey)
   }
 
   //& Files and images (the bytes travel in their own log, see files.ts)
@@ -750,7 +762,7 @@ export class P2PCore extends EventEmitter {
         if (!msg.file) continue
         const oldImage = hours > 0 && msg.file.image && now - Math.min(msg.ts, now) > hours * 3_600_000
         const expiredCopy = msg.from !== this.publicKey && this.expired(msg.ts)
-        if (oldImage || expiredCopy) await this.files.release(msg.file.core)
+        if (oldImage || expiredCopy) await this.free(msg.file.core, msg.from)
       }
       await this.releaseDelivered(convId, history)
     }
@@ -780,14 +792,15 @@ export class P2PCore extends EventEmitter {
     const mux = Protomux.from(socket)
     const channel = mux.createChannel({
       protocol: PROTOCOL,
-      onopen: () => void this.sendHello(key)
+      onopen: () => void this.sendHello(key).catch((err) => console.error('hello not sent', err))
     })
     if (!channel) return socket.destroy()
 
     const hello = channel.addMessage({
       encoding: boundedJson,
       onmessage: (msg: unknown) => {
-        if (!this.flooded(key)) void this.onHello(key, msg)
+        // A connection that closes halfway through is normal: logged, not an unhandled rejection
+        if (!this.flooded(key)) this.onHello(key, msg).catch((err) => console.error('hello ignored', err))
       }
     })
     // 2nd message type on the same channel (the order of addition must be the same on both sides)
@@ -828,7 +841,7 @@ export class P2PCore extends EventEmitter {
       status: this.customStatus,
       core: myCore ? b4a.toString(myCore.key, 'hex') : null
     }
-    peer.hello.send(hello)
+    if (this.peers.get(key) === peer) peer.hello.send(hello) // gone or replaced while the log was opening
   }
 
   private async onHello(key: string, raw: unknown): Promise<void> {
@@ -875,7 +888,7 @@ export class P2PCore extends EventEmitter {
   private onControl(key: string, msg: unknown): void {
     const type = (msg as { type?: unknown })?.type
     if (typeof type === 'string' && type.startsWith('voice-')) this.voice.onControl(key, msg)
-    else void this.rooms.onControl(key, msg)
+    else this.rooms.onControl(key, msg).catch((err) => console.error('room message ignored', err))
   }
 
   private sendControl(key: string, msg: RoomControl | VoiceControl): boolean {
@@ -903,7 +916,10 @@ export class P2PCore extends EventEmitter {
   //& Hypercore logs
   private async openMyCore(friendKey: string): Promise<any> {
     let core = this.myCores.get(friendKey)
-    if (core) return core
+    if (core) {
+      await core.ready() // another call may still be opening it: its key is not known yet
+      return core
+    }
 
     // The name always gives the same log (key derived from the master key)
     core = this.store.get({ name: `dm:${friendKey}`, valueEncoding: 'json' })
@@ -943,9 +959,10 @@ export class P2PCore extends EventEmitter {
     this.stateQueued = true
     setImmediate(() => {
       this.stateQueued = false
-      // Room left or removed during a call: no more voice channel
+      // Room left or removed, or channel deleted, during a call: no more voice channel (the others are told)
       const spot = this.voice?.current()
-      if (spot && this.voiceMembers(spot.room).length === 0) this.voice.onRoomGone(spot.room)
+      if (spot && !this.canTalk(spot.room, spot.chan)) this.voice.leave()
+      this.voice?.onMembersChanged() // someone signed up during the call: they must know I am in it
       this.emit('state', this.getState())
     })
   }

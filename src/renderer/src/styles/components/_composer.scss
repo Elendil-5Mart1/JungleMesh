@@ -68,10 +68,16 @@
     place-items: center;
   }
 
-  &__error {
+  &__error,
+  &__count {
     padding-bottom: $space * 0.5;
     color: $danger;
     font-size: 0.85em;
+  }
+
+  // Close to the limit: just a reminder, not an error yet
+  &__count {
+    color: $text-muted;
   }
 
   &__input {

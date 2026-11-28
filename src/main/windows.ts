@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { getSavedState, loadSession, saveSession, saveState } from './windowState'
 import { setRoundCorners } from './dwm'
 import { attachTextMenu } from './textMenu'
+import { t } from '../shared/i18n'
 import type { WindowMaterial } from '../shared/types'
 
 // logical id ('home', 'chat:<key>') → open window
@@ -79,12 +80,12 @@ const confirmOpenLink = async (win: BrowserWindow, raw: string): Promise<void> =
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return
   const { response } = await dialog.showMessageBox(win, {
     type: 'question',
-    buttons: ['Open in browser', 'Cancel'],
+    buttons: [t('openLink.open'), t('common.cancel')],
     defaultId: 1,
     cancelId: 1,
-    title: 'Open link',
-    message: `Open this link in your browser?`,
-    detail: `${url.hostname}\n\n${url.href.slice(0, 300)}\n\nOnly open links you trust.`
+    title: t('openLink.title'),
+    message: t('openLink.ask'),
+    detail: `${url.hostname}\n\n${url.href.slice(0, 300)}\n\n${t('openLink.warning')}`
   })
   if (response === 0) void shell.openExternal(url.href)
 }

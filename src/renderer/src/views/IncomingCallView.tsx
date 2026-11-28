@@ -17,7 +17,8 @@ export const IncomingCallView = ({ friendKey }: { friendKey: string }) => {
   // Keyboard: Enter = join, Escape = decline
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Enter') void window.api.callAccept(friendKey)
+      // A focused button (Tab) handles its own Enter: on "Decline", it must not join
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) void window.api.callAccept(friendKey)
       if (e.key === 'Escape') void window.api.callDecline(friendKey)
     }
     window.addEventListener('keydown', onKey)

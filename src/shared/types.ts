@@ -15,6 +15,9 @@ export interface Me {
   customStatus: string // short line under the name, like Discord's custom status ('' = none)
 }
 
+// Longest text message (the core cuts beyond; the inputs refuse to send, so nothing is lost silently)
+export const MAX_MESSAGE_LENGTH = 4000
+
 // Longest custom status (Discord's limit too)
 export const MAX_CUSTOM_STATUS = 128
 

@@ -38,7 +38,7 @@ export const Composer = ({ placeholder, onSend, disabled, onAttach }: ComposerPr
     try {
       await onSend(text)
     } catch (err) {
-      setDraft(text) // not sent: give the text back
+      setDraft((now) => (now ? `${text}\n${now}` : text)) // not sent: give the text back, before what was typed since
       setError(err instanceof Error ? err.message : String(err))
     }
   }
