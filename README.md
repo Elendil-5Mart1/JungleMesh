@@ -81,8 +81,8 @@ Stack: Electron, React, Zustand, TypeScript, SCSS, Hyperswarm / Hypercore, WebRT
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (requested, not active yet: current installers are unsigned).
-What is signed, how, and who approves it: [code signing policy](https://elendil-5mart1.github.io/JungleMesh/code-signing.html).
+Current installers are **not signed**. Free code signing by [SignPath.io](https://about.signpath.io), with a certificate from [SignPath Foundation](https://signpath.org), is planned but not requested yet.
+What will be signed, how, and who approves it: [code signing policy](https://elendil-5mart1.github.io/JungleMesh/code-signing.html).
 
 ## License
 
