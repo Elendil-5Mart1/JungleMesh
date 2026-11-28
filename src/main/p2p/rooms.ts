@@ -156,9 +156,10 @@ export class RoomManager {
       }))
   }
 
-  // When I was signed up (0 = not yet): what was written before is history, not unread messages
+  // When I was signed up: what was written before is history, not unread messages.
+  // Infinity = not yet: the registry arrives block by block, old messages can be read before my sign-up entry.
   joinedAt(roomKey: string): number {
-    return this.rooms.get(roomKey)?.members.get(this.host.me().key)?.since ?? 0
+    return this.rooms.get(roomKey)?.members.get(this.host.me().key)?.since ?? Infinity
   }
 
   // Keys of the signed-up members (empty if we are not signed up ourselves: no voice before that)

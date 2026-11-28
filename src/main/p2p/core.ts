@@ -304,7 +304,7 @@ export class P2PCore extends EventEmitter {
     }
   }
 
-  // When I was signed up in this room (0 = not yet)
+  // When I was signed up in this room (Infinity = not yet)
   roomJoinedAt(key: string): number {
     return this.rooms.joinedAt(key)
   }

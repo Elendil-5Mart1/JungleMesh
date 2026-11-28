@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useCoreStore } from '@/stores/useCoreStore'
 import { MAX_CUSTOM_STATUS, type Friend, type Room } from '../../../shared/types'
 import { Avatar } from '@/components/Avatar'
+import { Badge } from '@/components/Badge'
 import { Icon } from '@/components/Icon'
 import { ContextMenu, MenuItem, type MenuSpot } from '@/components/ContextMenu'
 import { Welcome } from '@/components/Welcome'
@@ -11,10 +12,6 @@ import { Trans, useTranslation } from 'react-i18next'
 import { cleanError } from '@/utils/errors'
 
 const EMPTY: never[] = []
-
-// Red unread badge, Discord-style (capped at 99+)
-const Badge = ({ count }: { count?: number }) =>
-  count ? <span className="list__badge">{count > 99 ? '99+' : count}</span> : null
 
 // How many people are in the voice channels of a room (me included)
 const inVoice = (room: Room): number => Object.values(room.voice).reduce((sum, keys) => sum + keys.length, 0)

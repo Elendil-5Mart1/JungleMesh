@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { markKey, type ChannelKind, type ChatMessage } from '../../../shared/types'
 import { useCoreStore } from '@/stores/useCoreStore'
 import { Avatar } from '@/components/Avatar'
+import { Badge } from '@/components/Badge'
 import { MessageList, type Author } from '@/components/MessageList'
 import { Composer } from '@/components/Composer'
 import { RoomSettings } from '@/components/RoomSettings'
@@ -60,8 +61,10 @@ export const RoomView = ({ roomKey, openOn }: { roomKey: string; openOn?: string
   // Resizable side columns (width remembered)
   const [navWidth, setNavWidth] = useColumnWidth('room:navWidth', 220, 140, 400)
   const [membersWidth, setMembersWidth] = useColumnWidth('room:membersWidth', 220, 120, 360)
-  // Unread messages per channel (kept by the main process) → the other channels show "unread" in bold
+  // Unread messages per channel (kept by the main process) → the other channels show "unread" in bold, with their count
   const marks = useCoreStore((s) => s.marks)
+  // Muted room: in bold only, like its line in the home window (nothing until the settings are loaded)
+  const counted = useCoreStore((s) => !!s.settings && !s.settings.muted.includes(roomKey))
 
   // Voice call (only one channel at a time): microphone + WebRTC connections with the other participants
   const voice = useVoice(roomKey, me?.publicKey, room?.voice)
@@ -232,7 +235,7 @@ export const RoomView = ({ roomKey, openOn }: { roomKey: string; openOn?: string
         </form>
       )}
       {list.map((c) => {
-        const unseen = c.kind === 'text' && c.id !== channel.id && !!marks?.[markKey(roomKey, c.id)]
+        const unseen = c.kind === 'text' && c.id !== channel.id ? marks?.[markKey(roomKey, c.id)]?.count : 0
         return (
           <div key={c.id}>
             {renaming?.id === c.id ? (
@@ -255,6 +258,7 @@ export const RoomView = ({ roomKey, openOn }: { roomKey: string; openOn?: string
               >
                 <span className="room-nav__icon">{c.kind === 'text' ? '#' : <Icon name="volume" size={16} />}</span>
                 <span className="room-nav__name">{c.name}</span>
+                {counted && <Badge count={unseen} />}
               </button>
             )}
             {/* Who is in this voice channel */}

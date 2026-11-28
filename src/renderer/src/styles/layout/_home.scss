@@ -293,23 +293,9 @@
   }
 
   // Already pushed to the right by what comes before it
-  &__badge + &__voice,
+  .badge + &__voice,
   &__pending + &__voice {
     margin-left: 0;
-  }
-
-  // Unread counter, stuck to the right
-  &__badge {
-    margin-left: auto;
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background: $danger;
-    color: #fff;
-    font-size: 0.75em;
-    font-weight: 700;
-    line-height: 18px;
-    text-align: center;
   }
 }
 
