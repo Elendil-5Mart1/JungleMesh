@@ -151,8 +151,14 @@ export class RoomManager {
         channels: channels.has(GENERAL.id) ? [...channels.values()] : [GENERAL, ...channels.values()],
         pendingInvites: [...saved.pendingInvites],
         voice: {}, // filled in by the core (voice presences)
-        sharing: [] // same
+        sharing: [], // same
+        mics: {} // same
       }))
+  }
+
+  // When I was signed up (0 = not yet): what was written before is history, not unread messages
+  joinedAt(roomKey: string): number {
+    return this.rooms.get(roomKey)?.members.get(this.host.me().key)?.since ?? 0
   }
 
   // Keys of the signed-up members (empty if we are not signed up ourselves: no voice before that)

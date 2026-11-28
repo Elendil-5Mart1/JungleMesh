@@ -1,6 +1,24 @@
 @use '../abstracts/variables' as *;
 @use '../abstracts/mixins' as *;
 
+//* Whole window while file(s) are dragged over it (under the mouse events: the drop reaches what is below)
+.drop-zone {
+  position: fixed;
+  inset: $space;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space;
+  background: rgba($bg-deep, 0.75);
+  border: 2px dashed $accent;
+  border-radius: $radius;
+  color: $accent;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 //* Message input area
 .composer {
   position: relative;

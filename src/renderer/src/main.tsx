@@ -21,12 +21,12 @@ i18n.use(initReactI18next)
 void setupI18n()
 
 // No need for react-router: a window's route never changes after opening
-const route = window.location.hash.slice(1) // "/home", "/settings", "/chat/<key>", "/room/<key>" or "/incoming/<key>"
-const [, kind, key] = route.match(/^\/(chat|room|incoming)\/([0-9a-f]{64})$/) ?? []
+const route = window.location.hash.slice(1) // "/home", "/settings", "/chat/<key>", "/room/<key>", "/room/<key>/<channel>" or "/incoming/<key>"
+const [, kind, key, channel] = route.match(/^\/(chat|room|incoming)\/([0-9a-f]{64})(?:\/([a-z0-9-]{1,64}))?$/) ?? []
 
 const View = () => {
   if (kind === 'chat') return <ChatView friendKey={key} />
-  if (kind === 'room') return <RoomView roomKey={key} />
+  if (kind === 'room') return <RoomView roomKey={key} openOn={channel} />
   if (kind === 'incoming') return <IncomingCallView friendKey={key} />
   if (route === '/settings') return <SettingsView />
   return <HomeView />

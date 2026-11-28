@@ -267,7 +267,8 @@ export const en = {
     "edit": "Edit message",
     "edited": "(edited)",
     "editHint": "Enter to save · Escape to cancel",
-    "react": "Add reaction"
+    "react": "Add reaction",
+    "new": "New messages"
   },
   "embed": {
     "play": "Play here",
@@ -292,7 +293,8 @@ export const en = {
     "send": "Send",
     "length": "{{length}} / {{max}} characters",
     "attach": "Attach a file",
-    "removeFile": "Remove"
+    "removeFile": "Remove",
+    "drop": "Drop to attach"
   },
   "file": {
     "play": "Play",
@@ -358,6 +360,8 @@ export const en = {
     "mute": "Mute microphone",
     "undeafen": "Turn sound back on",
     "deafen": "Turn sound off",
+    "isMuted": "Microphone muted",
+    "isDeafened": "Sound off",
     "leaveCall": "Leave",
     "cameraOn": "Turn camera on",
     "cameraOff": "Turn camera off",

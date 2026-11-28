@@ -50,6 +50,14 @@ $speaking: $accent; // turquoise of the "speaking" indicator
   letter-spacing: 0.05em;
 }
 
+//& Marker of someone whose microphone or sound is off
+.mic-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: $danger;
+  vertical-align: middle;
+}
+
 //& Central panel of the voice channel
 .voice {
   flex: 1;

@@ -3,12 +3,14 @@
 // The P2P core only serves as a "switchboard" between room members:
 // it announces presences and forwards the offers/answers (SDP) and ICE candidates.
 import { t } from '../../shared/i18n'
+import type { MicState } from '../../shared/types'
 
 //& Types
 // Messages exchanged on the Protomux control channel (same channel as the invitations)
 export type VoiceControl =
-  // "I am in this voice channel" (null = I left) and whether I share my screen (field ignored by versions up to 0.4.1)
-  | { type: 'voice-state'; room: string; chan: string | null; screen?: boolean }
+  // "I am in this voice channel" (null = I left), whether I share my screen, and whether my microphone or my sound
+  // is off (both fields ignored by versions up to 0.4.1)
+  | { type: 'voice-state'; room: string; chan: string | null; screen?: boolean; mic?: MicState | null }
   | { type: 'voice-signal'; room: string; chan: string; data: unknown } // offer / answer / ICE candidate
   | { type: 'voice-decline'; room: string } // "I refuse your call" (1-to-1 call: the caller hangs up)
 
@@ -33,11 +35,14 @@ interface Spot {
   room: string
   chan: string
   screen: boolean // sharing their screen
+  mic: MicState | null // microphone or sound off
 }
 
 const HEX_KEY = /^[0-9a-f]{64}$/
 export const MAX_VOICE = 8 // mesh: everyone sends their audio to everyone, beyond that it gets heavy
 const MAX_SIGNAL_SIZE = 20_000 // an SDP is ~2-5 KB: we refuse oversized sends
+
+export const cleanMic = (raw: unknown): MicState | null => (raw === 'muted' || raw === 'deafened' ? raw : null)
 
 const sameSpot = (a: Spot | null | undefined, room: string, chan: string): boolean =>
   !!a && a.room === room && a.chan === chan
@@ -70,6 +75,14 @@ export class VoiceManager {
     return out
   }
 
+  // Those whose microphone or sound is off in this room (me included), shown even to members outside the call
+  mics(room: string): Record<string, MicState> {
+    const out: Record<string, MicState> = {}
+    if (this.local?.room === room && this.local.mic) out[this.host.me()] = this.local.mic
+    for (const [key, spot] of this.present(room)) if (spot.mic) out[key] = spot.mic
+    return out
+  }
+
   current(): Spot | null {
     return this.local
   }
@@ -81,7 +94,7 @@ export class VoiceManager {
     const present = this.participants(room)[chan] ?? []
     if (present.length >= MAX_VOICE) throw new Error(t('err.voiceFull', { max: MAX_VOICE }))
     this.leave() // we leave the previous channel, if any
-    this.local = { room, chan, screen: false }
+    this.local = { room, chan, screen: false, mic: null }
     this.announce(room, chan)
     this.host.changed()
   }
@@ -103,6 +116,14 @@ export class VoiceManager {
     this.host.changed()
   }
 
+  // My microphone / my sound is turned off or on: same
+  setMic(mic: MicState | null): void {
+    if (!this.local || this.local.mic === mic) return
+    this.local.mic = mic
+    this.announce(this.local.room, this.local.chan)
+    this.host.changed()
+  }
+
   // Forwards a signaling message to a participant of the same channel
   signal(to: string, room: string, chan: string, data: unknown): void {
     if (!sameSpot(this.local, room, chan) || !sameSpot(this.remote.get(to), room, chan)) return
@@ -118,7 +139,7 @@ export class VoiceManager {
 
   //& Reception
   onControl(from: string, raw: unknown): void {
-    const msg = raw as Partial<{ type: string; room: string; chan: string | null; screen: unknown; data: unknown }>
+    const msg = raw as Partial<{ type: string; room: string; chan: string | null; screen: unknown; mic: unknown; data: unknown }>
     if (typeof msg?.room !== 'string' || !HEX_KEY.test(msg.room)) return
     if (msg.type === 'voice-state') {
       if (msg.chan !== null && (typeof msg.chan !== 'string' || msg.chan.length > 64)) return
@@ -126,7 +147,7 @@ export class VoiceManager {
       if (msg.chan === null) {
         if (this.remote.get(from)?.room !== msg.room) return
         this.remote.delete(from)
-      } else this.remote.set(from, { room: msg.room, chan: msg.chan, screen: msg.screen === true })
+      } else this.remote.set(from, { room: msg.room, chan: msg.chan, screen: msg.screen === true, mic: cleanMic(msg.mic) })
       return this.host.changed()
     }
 

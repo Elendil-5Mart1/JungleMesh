@@ -45,6 +45,8 @@ export const CallBar = () => {
 
   const keys = participantsOf(state, spot)
   const others = keys.filter((k) => k !== state?.me.publicKey)
+  // Who muted their microphone or their sound
+  const mics = (spot.friendKey ? state?.friends.find((f) => f.key === spot.friendKey) : state?.rooms.find((r) => r.key === spot.room))?.mics ?? {}
   const connected = others.filter((k) => status?.links[k] === 'connected').length
   // Line under the title: what the call is waiting for, or how many people are in it
   const line =
@@ -84,6 +86,14 @@ export const CallBar = () => {
               return (
                 <View key={key} style={[styles.ring, speaking && styles.ringOn]}>
                   <Avatar src={person.avatar} name={person.name} size={24} />
+                  {mics[key] && (
+                    <View
+                      style={styles.mic}
+                      accessibilityLabel={t(mics[key] === 'deafened' ? 'room.isDeafened' : 'room.isMuted')}
+                    >
+                      <Icon name={mics[key] === 'deafened' ? 'headphonesOff' : 'micOff'} size={11} color={colors.danger} />
+                    </View>
+                  )}
                 </View>
               )
             })}
@@ -158,6 +168,7 @@ const styles = StyleSheet.create({
   line: { color: colors.textMuted, fontSize: 12 },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: space / 2, marginTop: space / 2 },
   ring: { borderRadius: 16, borderWidth: 2, borderColor: 'transparent', padding: 1 },
+  mic: { position: 'absolute', right: -4, bottom: -4, padding: 1, borderRadius: 8, backgroundColor: colors.bgDeep },
   ringOn: { borderColor: colors.accent },
 
   buttons: { flexDirection: 'row', gap: space * 0.75 },

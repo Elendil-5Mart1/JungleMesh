@@ -269,12 +269,14 @@ export class VoiceSession {
   setMuted(muted: boolean): void {
     this.update({ muted })
     this.applyMic()
+    this.announceMic()
   }
 
   // Full deafen: no more voices received, and the microphone is muted too (like Discord)
   setDeafened(deafened: boolean): void {
     this.update({ deafened })
     this.applyMic()
+    this.announceMic()
     for (const { audio, screenAudio } of this.links.values()) {
       if (audio) audio.muted = deafened
       if (screenAudio) screenAudio.muted = deafened
@@ -605,6 +607,12 @@ export class VoiceSession {
   private applyMic(): void {
     const on = !this.status.muted && !this.status.deafened
     this.stream?.getAudioTracks().forEach((t) => (t.enabled = on))
+  }
+
+  // Shown to the others, next to my name
+  private announceMic(): void {
+    const state = this.status.deafened ? 'deafened' : this.status.muted ? 'muted' : null
+    void window.api.voiceMic(state).catch(() => {})
   }
 
   private setLink(key: string, state: LinkState): void {

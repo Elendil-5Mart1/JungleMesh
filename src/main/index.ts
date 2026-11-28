@@ -103,9 +103,18 @@ const openChat = (key: string): void => {
   })
 }
 
-const openRoom = (key: string): void => {
+// `channel`: the one to show (click on a notification); otherwise the last one opened in this room
+const openRoom = (key: string, channel?: string): void => {
   const title = core.roomName(key) ?? t('room.fallbackName')
-  openWindow({ id: `room:${key}`, route: `/room/${key}`, width: 980, height: 640, title })
+  const existing = getWindow(`room:${key}`)
+  openWindow({ id: `room:${key}`, route: `/room/${key}${channel ? `/${channel}` : ''}`, width: 980, height: 640, title })
+  if (!existing || !channel) return
+  // Already open: its route no longer changes, we tell it
+  const show = (): void => {
+    if (!existing.isDestroyed()) existing.webContents.send('room:channel', channel)
+  }
+  if (existing.webContents.isLoading()) existing.webContents.once('did-finish-load', show)
+  else show()
 }
 
 // Incoming call: small popup centered on the screen, Join / Decline
@@ -162,10 +171,10 @@ const describe = (convId: string, msg: ChatMessage): ConvInfo => {
   if (!core.isRoom(convId)) return { windowId: `chat:${convId}`, title: friendName(convId), open: () => openChat(convId) }
   const known = (s: CoreState | null) => s?.rooms.find((r) => r.key === convId && r.members.some((m) => m.key === msg.from))
   const room = known(lastState) ?? core.getState().rooms.find((r) => r.key === convId)
-  if (!room) return { windowId: `room:${convId}`, title: core.roomName(convId) ?? '', open: () => openRoom(convId) }
+  if (!room) return { windowId: `room:${convId}`, title: core.roomName(convId) ?? '', open: () => openRoom(convId, msg.channel ?? 'general') }
   const author = room.members.find((m) => m.key === msg.from)?.name ?? '?'
   const channel = room.channels.find((c) => c.id === (msg.channel ?? 'general'))?.name ?? 'general'
-  return { windowId: `room:${convId}`, title: `${author} · ${room.name} #${channel}`, open: () => openRoom(convId) }
+  return { windowId: `room:${convId}`, title: `${author} · ${room.name} #${channel}`, open: () => openRoom(convId, msg.channel ?? 'general') }
 }
 
 let tray: ReturnType<typeof createTray> | null = null // created once the app is ready
@@ -201,8 +210,10 @@ const notifier = createNotifier({
   openIncoming,
   closeIncoming,
   settings: settings.get,
-  onChange: (unread) => {
+  joinedAt: (room) => core.roomJoinedAt(room),
+  onChange: (unread, marks) => {
     broadcast('unread:changed', unread)
+    broadcast('unread:marks', marks)
     tray?.refresh()
   }
 })
@@ -370,6 +381,7 @@ ipcMain.handle('voice:join', (e, room: string, chan: string) => {
 })
 ipcMain.handle('voice:leave', (_e, room: string, chan: string) => core.voiceLeave(asKey(room), String(chan)))
 ipcMain.handle('voice:screen', (_e, on: boolean) => core.voiceScreen(on === true))
+ipcMain.handle('voice:mic', (_e, state: unknown) => core.voiceMic(state))
 ipcMain.handle('voice:signal', (_e, to: string, room: string, chan: string, data: unknown) =>
   core.voiceSignal(to, room, chan, data)
 )
@@ -396,8 +408,19 @@ ipcMain.handle('invite:clear', () => {
   pendingInvite = null
 })
 ipcMain.handle('unread:get', () => notifier.getUnread())
-// Right click › Mark as read in the home window, without opening the conversation
-ipcMain.handle('unread:markRead', (_e, key: string) => notifier.markRead(asKey(key)))
+ipcMain.handle('unread:marks', () => notifier.getMarks())
+// Right click › Mark as read: a conversation (home window) or a channel (room window), without opening it
+ipcMain.handle('unread:markRead', (_e, key: string, channel?: unknown) =>
+  notifier.markRead(asKey(key), typeof channel === 'string' ? channel : undefined)
+)
+// The conversation is the window's own: the page only says which channel it displays
+ipcMain.handle('unread:viewing', (e, channel: unknown) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  const id = win && getWindowId(win)
+  if (win && (id?.startsWith('chat:') || id?.startsWith('room:'))) {
+    notifier.setViewing(win, id.slice(5), typeof channel === 'string' ? channel : null)
+  }
+})
 ipcMain.handle('settings:get', () => settings.get())
 ipcMain.handle('settings:set', (_e, patch: Partial<AppSettings>) => {
   const before = settings.get()
@@ -409,9 +432,8 @@ ipcMain.handle('settings:set', (_e, patch: Partial<AppSettings>) => {
   if (settings.get().messageTtlDays !== before.messageTtlDays || settings.get().imageTtlHours !== before.imageTtlHours) {
     void core.purgeFiles().catch((err) => console.error('purge failed', err))
   }
-  // Muting a conversation clears its unread count (otherwise the badge would stay lit)
-  for (const key of settings.get().muted) notifier.markRead(key)
-  notifier.onState(core.getState(), true) // ringtone turned off / friend muted while ringing: stop it
+  // Ringtone turned off / friend muted while ringing: stop it. Conversation muted or not: its badge goes out or comes back.
+  notifier.onState(core.getState(), true)
 })
 
 //& Incoming call popup
@@ -565,10 +587,10 @@ core.on('message', (convId, msg) => {
   notifier.onMessage(convId, msg)
 })
 
-//& Focus: a conversation in the foreground = messages read
+//& Focus: a conversation in the foreground = the messages it displays are read
 app.on('browser-window-focus', (_e, win: BrowserWindow) => {
   const id = getWindowId(win)
-  if (id?.startsWith('chat:') || id?.startsWith('room:')) notifier.markRead(id.slice(5))
+  if (id?.startsWith('chat:') || id?.startsWith('room:')) notifier.onFocus(win, id.slice(5))
 })
 // New window: it receives the current unread badge
 app.on('browser-window-created', (_e, win) => win.once('ready-to-show', notifier.refreshOverlay))

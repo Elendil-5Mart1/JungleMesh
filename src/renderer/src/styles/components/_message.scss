@@ -1,6 +1,35 @@
 @use '../abstracts/variables' as *;
 @use '../abstracts/mixins' as *;
 
+//* Separator between two messages: a new day, or the first message not read yet
+.message-sep {
+  display: flex;
+  align-items: center;
+  gap: $space;
+  margin: $space * 2 $space * 2 0;
+  color: $text-muted;
+  font-size: 0.75em;
+
+  // The line on both sides of the text
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: $line;
+  }
+
+  &--new {
+    color: $danger;
+    font-weight: 600;
+
+    &::before,
+    &::after {
+      background: $danger;
+    }
+  }
+}
+
 //* A message in the conversation: avatar on the left, name + time, then the text
 .message {
   display: flex;
@@ -17,6 +46,22 @@
   &--grouped {
     margin-top: 0;
     padding-left: $space * 2 + 40px + $space * 1.5;
+  }
+
+  // Time of a grouped message, in the margin, only while hovering
+  &__gutter {
+    position: absolute;
+    left: $space * 2;
+    width: 40px;
+    color: $text-dim;
+    font-size: 0.7em;
+    line-height: 2.1; // same line height as the text next to it
+    text-align: center;
+    opacity: 0;
+  }
+
+  &:hover &__gutter {
+    opacity: 1;
   }
 
   &__body {

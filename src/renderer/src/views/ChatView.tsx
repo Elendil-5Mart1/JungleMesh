@@ -113,6 +113,7 @@ export const ChatView = ({ friendKey }: { friendKey: string }) => {
         avatar: friend.avatar,
         video: status.videos[friend.key],
         speaking: status.speaking.includes(friend.key),
+        mic: friend.mics[friend.key],
         note: link === 'connected' ? undefined : t(`room.link.${link}`),
         noteKind: link,
         stats: showStats ? statLines(videoStats[friend.key]) : undefined
@@ -124,7 +125,8 @@ export const ChatView = ({ friendKey }: { friendKey: string }) => {
       avatar: me.avatar,
       video: status.localVideo,
       mirror: settings?.mirrorCamera ?? true,
-      speaking: status.speaking.includes(me.publicKey)
+      speaking: status.speaking.includes(me.publicKey),
+      mic: friend.mics[me.publicKey]
     })
     // Shared screens: after the people
     stage.push(...screenTiles(voice, [friend, { key: me.publicKey, name: me.name, avatar: me.avatar }], me.publicKey, showStats ? videoStats : undefined))

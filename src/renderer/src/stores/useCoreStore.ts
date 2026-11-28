@@ -2,7 +2,7 @@
 // The source of truth remains the main process; this store just
 // receives its updates and makes them available to the components.
 import { create } from 'zustand'
-import type { AppSettings, ChatMessage, CoreState, UnreadCounts } from '../../../shared/types'
+import type { AppSettings, ChatMessage, CoreState, UnreadCounts, UnreadMarks } from '../../../shared/types'
 import { playNotifSound, startRing } from '@/utils/notifSound'
 import type { Annotation } from '../../../shared/annotations'
 import { annotateList, insertMessage, mergeHistory, removeMessage } from '../../../shared/messageList'
@@ -11,6 +11,8 @@ interface CoreStore extends Partial<CoreState> {
   messages: Record<string, ChatMessage[]> // friend key → messages
   unread: UnreadCounts // friend key → unread count (counted by the main process)
   setUnread: (unread: UnreadCounts) => void
+  marks: UnreadMarks | null // unread messages channel by channel (null while loading)
+  setMarks: (marks: UnreadMarks) => void
   settings: AppSettings | null // app settings (null while loading)
   setSettings: (settings: AppSettings) => void
   visibleWindows: string[] // windows on screen: 'chat:<key>', 'room:<key>'
@@ -27,6 +29,8 @@ export const useCoreStore = create<CoreStore>((set, get) => ({
   messages: {},
   unread: {},
   setUnread: (unread) => set({ unread }),
+  marks: null,
+  setMarks: (marks) => set({ marks }),
   settings: null,
   setSettings: (settings) => set({ settings }),
   visibleWindows: [],
@@ -70,6 +74,8 @@ window.api.onMessageDeleted((key, id, author) => useCoreStore.getState().removeM
 window.api.onMessageAnnotated((key, annotation) => useCoreStore.getState().annotateMessage(key, annotation))
 void window.api.getUnread().then(useCoreStore.getState().setUnread)
 window.api.onUnread(useCoreStore.getState().setUnread)
+void window.api.getUnreadMarks().then(useCoreStore.getState().setMarks)
+window.api.onUnreadMarks(useCoreStore.getState().setMarks)
 void window.api.getSettings().then(useCoreStore.getState().setSettings)
 window.api.onSettings(useCoreStore.getState().setSettings)
 // A new message lifetime changes what the history shows (the core filters it): the conversations displayed

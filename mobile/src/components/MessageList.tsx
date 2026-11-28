@@ -7,6 +7,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_IMAGE_TTL_HOURS, type ChatMessage } from '../../../src/shared/types'
+import { dayLabel, sameDay } from '../../../src/shared/dates'
 import { call } from '../bridge'
 import { useCore } from '../store'
 import { EmojiPicker } from './EmojiPicker'
@@ -213,20 +214,24 @@ export const MessageList = ({
       renderItem={({ item, index }) => {
         // The list is reversed: the message shown just ABOVE this one is the next item
         const above = newestFirst[index + 1]
+        const newDay = !above || !sameDay(above.ts, item.ts)
         const header =
-          !above || above.from !== item.from || item.ts - above.ts > GROUP_MS || !!above.call || !!above.system
+          newDay || !above || above.from !== item.from || item.ts - above.ts > GROUP_MS || !!above.call || !!above.system
         return (
-          <Bubble
-            msg={item}
-            author={nameOf(item.from)}
-            mine={item.from === myKey}
-            myKey={myKey}
-            header={header}
-            convKey={convKey}
-            imageTtlHours={imageTtlHours}
-            onLongPress={openMenu}
-            onReact={react}
-          />
+          <>
+            {newDay && <Text style={styles.day}>{dayLabel(item.ts)}</Text>}
+            <Bubble
+              msg={item}
+              author={nameOf(item.from)}
+              mine={item.from === myKey}
+              myKey={myKey}
+              header={header}
+              convKey={convKey}
+              imageTtlHours={imageTtlHours}
+              onLongPress={openMenu}
+              onReact={react}
+            />
+          </>
         )
       }}
       />
@@ -273,5 +278,6 @@ const styles = StyleSheet.create({
   quickBtn: { padding: space, borderRadius: radius },
   quickEmoji: { fontSize: 28 },
   quickMore: { justifyContent: 'center', alignItems: 'center', borderColor: colors.border, borderWidth: 1 },
+  day: { color: colors.textMuted, fontSize: 12, textAlign: 'center', marginTop: space * 2 },
   system: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: space }
 })

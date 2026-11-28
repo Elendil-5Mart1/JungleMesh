@@ -37,7 +37,11 @@ export interface Friend {
   online: boolean
   callId: string // id of the voice "room" shared with this friend (1-to-1 call)
   call: string[] // keys of the people in our call right now (me included)
+  mics: Record<string, MicState> // those of them who muted their microphone or their sound (me included)
 }
+
+// Microphone off, or sound off (which mutes the microphone too). Neither = not in the list.
+export type MicState = 'muted' | 'deafened'
 
 //& Rooms (the equivalent of a Discord server) and their channels
 // invited = invitation received · joining = accepted, waiting to be signed up by the creator
@@ -73,6 +77,7 @@ export interface Room {
   pendingInvites: string[] // keys of the invited friends not yet signed up (seen by the creator)
   voice: Record<string, string[]> // voice channel → keys of the people in it (me included)
   sharing: string[] // keys of those who share their screen in a voice channel of this room (me included)
+  mics: Record<string, MicState> // those who muted their microphone or their sound in a voice channel (me included)
 }
 
 // YouTube video id → its thumbnail (JPEG data URL), attached to the message by its sender
@@ -95,6 +100,15 @@ export interface ChatMessage {
 
 // conversation key (friend or room) → number of unread messages (missing = 0)
 export type UnreadCounts = Record<string, number>
+
+// Detail of the unread messages, channel by channel: how many, and the date of the oldest one ("new messages" line)
+export interface UnreadMark {
+  count: number
+  since: number
+}
+export type UnreadMarks = Record<string, UnreadMark> // key: see markKey
+// A friend, or a channel of a room
+export const markKey = (convId: string, channel?: string): string => (channel ? `${convId}/${channel}` : convId)
 
 // Person I removed or whose request I declined: refused at connection (Settings › Privacy › Blocked)
 export interface BlockedContact {
@@ -215,7 +229,12 @@ export interface ChatApi {
   getVisibleWindows: () => Promise<string[]>
   onVisibleWindows: (cb: (ids: string[]) => void) => () => void
   getUnread: () => Promise<UnreadCounts>
-  markRead: (key: string) => Promise<void> // friend or room: its badge goes out without opening it
+  getUnreadMarks: () => Promise<UnreadMarks>
+  onUnreadMarks: (cb: (marks: UnreadMarks) => void) => () => void
+  markRead: (key: string, channel?: string) => Promise<void> // friend, room or one of its channels, without opening it
+  // What this conversation window displays: a channel, '' (private conversation) or null (nothing to read: voice channel)
+  setViewing: (channel: string | null) => Promise<void>
+  onOpenChannel: (cb: (channel: string) => void) => () => void // notification clicked: show this channel of the room
   // App settings (Settings window)
   getSettings: () => Promise<AppSettings>
   setSettings: (patch: Partial<AppSettings>) => Promise<void>
@@ -256,6 +275,7 @@ export interface ChatApi {
   voiceJoin: (roomKey: string, channelId: string) => Promise<void>
   voiceLeave: (roomKey: string, channelId: string) => Promise<void>
   voiceScreen: (on: boolean) => Promise<void> // my screen sharing: marker shown to the room members
+  voiceMic: (state: MicState | null) => Promise<void> // my microphone / my sound: marker shown to the others
   voiceSignal: (to: string, roomKey: string, channelId: string, data: unknown) => Promise<void>
   onVoiceSignal: (cb: (signal: VoiceSignal) => void) => () => void
   // Screen sharing: list the sources, then remember the chosen one just before getDisplayMedia

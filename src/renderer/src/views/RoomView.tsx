@@ -1,7 +1,7 @@
 //* Room window, Discord layout:
 // [ navigation: room + channels ] [ chat of the selected channel ] [ members ]
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import type { ChannelKind, ChatMessage } from '../../../shared/types'
+import { markKey, type ChannelKind, type ChatMessage } from '../../../shared/types'
 import { useCoreStore } from '@/stores/useCoreStore'
 import { Avatar } from '@/components/Avatar'
 import { MessageList, type Author } from '@/components/MessageList'
@@ -14,6 +14,7 @@ import { useVideoStats, statLines } from '@/voice/useVideoStats'
 import { screenTiles } from '@/voice/screenTiles'
 import { CallStage, type StageMember } from '@/components/CallStage'
 import { CallControls } from '@/components/CallControls'
+import { MicTag } from '@/components/MicTag'
 import { VoiceRing } from '@/components/VoiceRing'
 import { Splitter, useColumnWidth } from '@/components/Splitter'
 import { ContextMenu, MenuItem, MenuVolume, type MenuSpot } from '@/components/ContextMenu'
@@ -36,7 +37,8 @@ const loadLastChannel = (roomKey: string): string => {
   }
 }
 
-export const RoomView = ({ roomKey }: { roomKey: string }) => {
+// `openOn`: channel to show first (window opened by a click on a notification)
+export const RoomView = ({ roomKey, openOn }: { roomKey: string; openOn?: string }) => {
   const { t } = useTranslation()
   const me = useCoreStore((s) => s.me)
   const room = useCoreStore((s) => s.rooms?.find((r) => r.key === roomKey))
@@ -45,7 +47,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
   const settings = useCoreStore((s) => s.settings)
   const loadHistory = useCoreStore((s) => s.loadHistory)
 
-  const [channelId, setChannelId] = useState(() => loadLastChannel(roomKey))
+  const [channelId, setChannelId] = useState(() => openOn ?? loadLastChannel(roomKey))
   const [creating, setCreating] = useState<ChannelKind | null>(null) // "new channel" form
   const [newChannel, setNewChannel] = useState('')
   const [inviting, setInviting] = useState(false)
@@ -58,8 +60,8 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
   // Resizable side columns (width remembered)
   const [navWidth, setNavWidth] = useColumnWidth('room:navWidth', 220, 140, 400)
   const [membersWidth, setMembersWidth] = useColumnWidth('room:membersWidth', 220, 120, 360)
-  // Number of messages already seen per channel → the other channels show "unread" in bold
-  const [seen, setSeen] = useState<Record<string, number>>({})
+  // Unread messages per channel (kept by the main process) → the other channels show "unread" in bold
+  const marks = useCoreStore((s) => s.marks)
 
   // Voice call (only one channel at a time): microphone + WebRTC connections with the other participants
   const voice = useVoice(roomKey, me?.publicKey, room?.voice)
@@ -87,14 +89,17 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
     return map
   }, [messages])
 
-  // The displayed channel is always "seen"; on first load, everything is considered seen
+  // Remembered whatever opened it (click, notification, "Join stream")
   useEffect(() => {
-    setSeen((prev) => {
-      const next = { ...prev, [channelId]: byChannel[channelId]?.length ?? 0 }
-      for (const id of Object.keys(byChannel)) next[id] ??= byChannel[id].length
-      return next
-    })
-  }, [byChannel, channelId])
+    try {
+      localStorage.setItem(lastChannelKey(roomKey), channelId)
+    } catch {
+      // storage unavailable: we do not need it to work
+    }
+  }, [roomKey, channelId])
+
+  // Notification clicked while this window is already open: it shows the channel of the message
+  useEffect(() => window.api.onOpenChannel(setChannelId), [])
 
   if (!room) return <div className="home home--loading">{t('room.notFound')}</div>
 
@@ -105,17 +110,8 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
 
   // A click on a voice channel selects it AND joins the call (like Discord)
   const openChannel = (c: (typeof room.channels)[number]): void => {
-    selectChannel(c.id)
+    setChannelId(c.id)
     if (c.kind === 'voice' && room.status === 'joined') void voice.join(c.id)
-  }
-
-  const selectChannel = (id: string): void => {
-    setChannelId(id)
-    try {
-      localStorage.setItem(lastChannelKey(roomKey), id)
-    } catch {
-      // storage unavailable: we do not need it to work
-    }
   }
 
   // Runs an action and displays the error, if any
@@ -198,7 +194,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
   const joinStream = (key: string): void => {
     const chan = Object.keys(room.voice).find((id) => room.voice[id].includes(key))
     if (!chan || key === me?.publicKey || !isSharing(key) || room.status !== 'joined') return
-    selectChannel(chan)
+    setChannelId(chan)
     voice.joinStream(chan, key)
   }
 
@@ -236,7 +232,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
         </form>
       )}
       {list.map((c) => {
-        const unseen = c.kind === 'text' && c.id !== channel.id && (byChannel[c.id]?.length ?? 0) > (seen[c.id] ?? 0)
+        const unseen = c.kind === 'text' && c.id !== channel.id && !!marks?.[markKey(roomKey, c.id)]
         return (
           <div key={c.id}>
             {renaming?.id === c.id ? (
@@ -276,6 +272,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
                     >
                       {renderRing(key, <Avatar src={a.avatar} name={a.name} seed={key} size={22} />)}
                       <span className="room-nav__name">{a.name}</span>
+                      <MicTag state={room.mics[key]} />
                       {renderLive(key)}
                     </div>
                   )
@@ -410,6 +407,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
                   video: inCall ? (isMe ? voice.status?.localVideo : voice.status?.videos[key]) : null,
                   mirror: isMe && (settings?.mirrorCamera ?? true),
                   speaking: inCall && voice.status?.speaking.includes(key),
+                  mic: room.mics[key],
                   note: inCall && !isMe ? t(`room.link.${link}`) : undefined,
                   noteKind: link,
                   stats: showStats && !isMe ? statLines(videoStats[key]) : undefined
@@ -448,6 +446,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
             <MessageList
               key={channel.id} // another channel = a fresh list (scrolled to its bottom)
               convId={roomKey}
+              channel={channel.id}
               messages={byChannel[channel.id] ?? EMPTY}
               myKey={me?.publicKey}
               author={author}
@@ -591,7 +590,7 @@ export const RoomView = ({ roomKey }: { roomKey: string }) => {
               <MenuItem
                 label={t('menu.markRead')}
                 onSelect={() => {
-                  setSeen((prev) => ({ ...prev, [c.id]: byChannel[c.id]?.length ?? 0 }))
+                  void window.api.markRead(roomKey, c.id)
                   close()
                 }}
               />

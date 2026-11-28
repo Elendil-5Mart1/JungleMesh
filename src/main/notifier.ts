@@ -3,7 +3,7 @@
 import { app, BrowserWindow, Notification, type NativeImage } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AppSettings, ChatMessage, CoreState, UnreadCounts } from '../shared/types'
+import { markKey, type AppSettings, type ChatMessage, type CoreState, type UnreadCounts, type UnreadMark, type UnreadMarks } from '../shared/types'
 import { unreadDot } from './icons'
 import { t } from '../shared/i18n'
 import { allWindows, getWindow } from './windows'
@@ -23,7 +23,21 @@ interface NotifierDeps {
   openIncoming: (key: string) => void // incoming call popup
   closeIncoming: (key: string) => void
   settings: () => AppSettings
-  onChange: (unread: UnreadCounts) => void // notify the windows (badges)
+  joinedAt: (room: string) => number // date I joined a room: older messages are its history
+  onChange: (unread: UnreadCounts, marks: UnreadMarks) => void // notify the windows (badges, channels in bold)
+}
+
+const MAX_MARKS = 500 // channel ids come from the members: they cannot grow the file endlessly
+
+//& Saved marks: { key: { count, since } }, or { key: count } up to 0.4.1 (and on the phone)
+// Without a date (old format), the "new messages" line has no place: it is put at the very end, so not shown.
+const cleanMarks = (raw: unknown): UnreadMarks => {
+  const out: UnreadMarks = {}
+  for (const [key, value] of Object.entries((raw ?? {}) as Record<string, unknown>)) {
+    const { count, since } = (typeof value === 'number' ? { count: value, since: Date.now() } : (value ?? {})) as Partial<UnreadMark>
+    if (Number.isSafeInteger(count) && count! > 0 && Number.isFinite(since)) out[key] = { count: count!, since: since! }
+  }
+  return out
 }
 
 //& Readable preview of a markdown message (a notification only shows plain text)
@@ -38,20 +52,39 @@ const preview = (text: string): string => {
 
 export const createNotifier = (deps: NotifierDeps) => {
   const file = join(app.getPath('userData'), 'unread.json')
-  let unread: UnreadCounts = {}
+  let marks: UnreadMarks = {} // a friend, or a channel of a room (see markKey) → its unread messages
   try {
-    unread = JSON.parse(readFileSync(file, 'utf8'))
+    marks = cleanMarks(JSON.parse(readFileSync(file, 'utf8')))
   } catch {
     // no file yet: nothing unread
   }
+  // What each conversation window displays (a channel, '' = a private conversation, null = nothing to read).
+  // Nothing recorded yet = still loading: its messages are not read yet.
+  const viewing = new WeakMap<BrowserWindow, string | null>()
+  const reads = (win: BrowserWindow | undefined, channel: string): boolean => !!win?.isFocused() && viewing.get(win) === channel
 
+  let lastState: CoreState | null = null
   let dot: NativeImage | null = null // created on first use (after app.whenReady)
   const knownInvites = new Set<string>() // 'friend:<key>' / 'room:<key>' already signaled
   // A notification that is not referenced can be picked up by the garbage collector,
   // and its click would then do nothing: we keep them until they are closed.
   const alive = new Set<Notification>()
 
-  const total = (): number => Object.values(unread).reduce((a, b) => a + b, 0)
+  // Badges: one number per friend or room. Muted conversations have none (their channels stay in bold), nor do
+  // channels that do not exist: deleted, or whose creation has not reached us yet (their marks are kept for then).
+  const counts = (): UnreadCounts => {
+    const { muted } = deps.settings()
+    const rooms = new Map(lastState?.rooms.map((r) => [r.key, r.channels]))
+    const out: UnreadCounts = {}
+    for (const [key, mark] of Object.entries(marks)) {
+      const [convId, channel] = key.split('/')
+      if (muted.includes(convId)) continue
+      if (channel && rooms.get(convId)?.some((c) => c.id === channel) === false) continue
+      out[convId] = (out[convId] ?? 0) + mark.count
+    }
+    return out
+  }
+  const total = (): number => Object.values(counts()).reduce((a, b) => a + b, 0)
 
   // Badge on the windows (in practice only the home window has a taskbar button)
   const applyOverlay = (): void => {
@@ -81,14 +114,17 @@ export const createNotifier = (deps: NotifierDeps) => {
     setImmediate(() => {
       flushQueued = false
       try {
-        writeFileSync(file, JSON.stringify(unread))
+        writeFileSync(file, JSON.stringify(marks))
       } catch (err) {
         console.error('unread: write failed', err)
       }
       applyOverlay()
-      deps.onChange({ ...unread })
+      const now = counts()
+      sent = JSON.stringify(now)
+      deps.onChange(now, { ...marks })
     })
   }
+  let sent = '' // last badges sent: a channel deleted, a conversation muted… change them without any new message
 
   // One toast per conversation every few seconds at most (the next ones would only pile up in the action center)
   const TOAST_GAP_MS = 4000
@@ -118,9 +154,7 @@ export const createNotifier = (deps: NotifierDeps) => {
   const ringing = new Set<string>() // keys of the friends calling me
   const declined = new Set<string>() // calls refused: silent until this friend leaves the call
   let ringWindow: BrowserWindow | null = null
-  let lastState: CoreState | null = null
   const updateRing = (state: CoreState): void => {
-    lastState = state
     const me = deps.myKey()
     const calling = state.friends
       .filter((f) => f.status === 'accepted' && f.call.includes(f.key) && !f.call.includes(me) && !deps.settings().muted.includes(f.key))
@@ -171,18 +205,29 @@ export const createNotifier = (deps: NotifierDeps) => {
   const appFocused = (): boolean => BrowserWindow.getFocusedWindow() !== null
 
   return {
-    getUnread: (): UnreadCounts => ({ ...unread }),
+    getUnread: counts,
+    getMarks: (): UnreadMarks => ({ ...marks }),
     notify,
 
     // New message received (the core also emits MY messages and system messages: ignored)
     onMessage(convId: string, msg: ChatMessage): void {
       if (msg.system || msg.from === deps.myKey()) return
-      if (deps.settings().muted.includes(convId)) return // muted conversation: nothing at all
       const conv = deps.describe(convId, msg)
-      if (getWindow(conv.windowId)?.isFocused()) return // already in front of the user: nothing to signal
+      const isRoom = conv.windowId.startsWith('room:')
+      // History downloaded when joining a room: written before I was in it, nothing new to signal
+      if (isRoom && msg.ts < deps.joinedAt(convId)) return
+      const channel = isRoom ? (msg.channel ?? 'general') : ''
+      const win = getWindow(conv.windowId)
+      if (reads(win, channel)) return // already in front of the user: nothing to signal
 
-      unread[convId] = (unread[convId] ?? 0) + 1
+      const key = markKey(convId, channel)
+      const mark = marks[key]
+      if (mark || Object.keys(marks).length < MAX_MARKS) {
+        marks[key] = { count: (mark?.count ?? 0) + 1, since: Math.min(mark?.since ?? Infinity, msg.ts) }
+      }
       changed()
+      if (deps.settings().muted.includes(convId)) return // muted: no badge (see counts), no sound, no toast
+      if (win?.isFocused()) return // another channel of the room in front of the user: in bold, that is enough
       // Only the home window flashes (one red button, not one per conversation)
       const home = getWindow('home')
       if (home && !home.isFocused() && deps.settings().flash) home.flashFrame(true)
@@ -193,15 +238,30 @@ export const createNotifier = (deps: NotifierDeps) => {
       }
     },
 
-    // A conversation comes to the foreground → its messages are read
-    markRead(convId: string): void {
-      if (!unread[convId]) return
-      delete unread[convId]
-      changed()
+    // Read: a private conversation or a channel (`channel`), or a whole room with all its channels (no channel given)
+    markRead(convId: string, channel?: string): void {
+      const keys =
+        channel !== undefined
+          ? [markKey(convId, channel)]
+          : Object.keys(marks).filter((key) => key === convId || key.startsWith(`${convId}/`))
+      const read = keys.filter((key) => marks[key])
+      for (const key of read) delete marks[key]
+      if (read.length > 0) changed()
+    },
+
+    // A conversation window says what it displays, or comes to the foreground → what it displays is read
+    setViewing(win: BrowserWindow, convId: string, channel: string | null): void {
+      viewing.set(win, channel)
+      this.onFocus(win, convId)
+    },
+    onFocus(win: BrowserWindow, convId: string): void {
+      const channel = viewing.get(win)
+      if (typeof channel === 'string' && win.isFocused()) this.markRead(convId, channel)
     },
 
     // New friend request or room invitation? (comparison with the ones already known)
     onState(state: CoreState, silent = false): void {
+      lastState = state
       const current = new Map<string, string>() // id → notification text
       for (const f of state.friends) if (f.status === 'incoming') current.set(`friend:${f.key}`, t('notif.friendRequest', { name: f.name }))
       for (const r of state.rooms) {
@@ -220,9 +280,15 @@ export const createNotifier = (deps: NotifierDeps) => {
       // Friend removed, room left or deleted: its counter goes too (nothing is left to click on to read it,
       // the red badge would stay for ever)
       const known = new Set([...state.friends.map((f) => f.key), ...state.rooms.map((r) => r.key)])
-      const gone = Object.keys(unread).filter((key) => !known.has(key))
-      for (const key of gone) delete unread[key]
-      if (gone.length > 0) changed()
+      const gone = Object.keys(marks).filter((key) => !known.has(key.split('/')[0]))
+      for (const key of gone) delete marks[key]
+      // Old format (no channel): the messages of a room go to its default channel
+      const old = state.rooms.filter((r) => marks[r.key])
+      for (const { key } of old) {
+        marks[markKey(key, 'general')] ??= marks[key]
+        delete marks[key]
+      }
+      if (gone.length > 0 || old.length > 0 || JSON.stringify(counts()) !== sent) changed()
       updateRing(state)
     },
 

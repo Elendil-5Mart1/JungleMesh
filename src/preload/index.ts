@@ -1,6 +1,6 @@
 //* Preload: exposes a limited API to React (window.api), and nothing else from Node
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { AppSettings, ChatApi, ChatMessage, CoreState, UnreadCounts, VoiceSignal } from '../shared/types'
+import type { AppSettings, ChatApi, ChatMessage, CoreState, UnreadCounts, UnreadMarks, VoiceSignal } from '../shared/types'
 import type { Annotation } from '../shared/annotations'
 
 const MAX_INLINE_SIZE = 25 * 1024 * 1024 // same as journal.ts: what may travel as bytes (a file without a path)
@@ -35,7 +35,7 @@ const api: ChatApi = {
   toggleRoom: (key) => ipcRenderer.invoke('window:toggleRoom', key),
   getVisibleWindows: () => ipcRenderer.invoke('windows:visible'),
   getUnread: () => ipcRenderer.invoke('unread:get'),
-  markRead: (key) => ipcRenderer.invoke('unread:markRead', key),
+  markRead: (key, channel) => ipcRenderer.invoke('unread:markRead', key, channel),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   openSettings: () => ipcRenderer.invoke('window:openSettings'),
@@ -68,6 +68,18 @@ const api: ChatApi = {
     const listener = (_e: IpcRendererEvent, unread: UnreadCounts): void => cb(unread)
     ipcRenderer.on('unread:changed', listener)
     return () => ipcRenderer.removeListener('unread:changed', listener)
+  },
+  getUnreadMarks: () => ipcRenderer.invoke('unread:marks'),
+  onUnreadMarks: (cb) => {
+    const listener = (_e: IpcRendererEvent, marks: UnreadMarks): void => cb(marks)
+    ipcRenderer.on('unread:marks', listener)
+    return () => ipcRenderer.removeListener('unread:marks', listener)
+  },
+  setViewing: (channel) => ipcRenderer.invoke('unread:viewing', channel),
+  onOpenChannel: (cb) => {
+    const listener = (_e: IpcRendererEvent, channel: string): void => cb(channel)
+    ipcRenderer.on('room:channel', listener)
+    return () => ipcRenderer.removeListener('room:channel', listener)
   },
   onNotifySound: (cb) => {
     const listener = (): void => cb()
@@ -140,6 +152,7 @@ const api: ChatApi = {
   voiceJoin: (room, chan) => ipcRenderer.invoke('voice:join', room, chan),
   voiceLeave: (room, chan) => ipcRenderer.invoke('voice:leave', room, chan),
   voiceScreen: (on) => ipcRenderer.invoke('voice:screen', on),
+  voiceMic: (state) => ipcRenderer.invoke('voice:mic', state),
   voiceSignal: (to, room, chan, data) => ipcRenderer.invoke('voice:signal', to, room, chan, data),
   screenSources: () => ipcRenderer.invoke('screen:sources'),
   screenChoose: (sourceId, audio) => ipcRenderer.invoke('screen:choose', sourceId, audio),

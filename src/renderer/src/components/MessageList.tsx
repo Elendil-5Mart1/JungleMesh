@@ -1,5 +1,5 @@
 //* Scrolling message list, shared by DMs and rooms
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { MAX_MESSAGE_LENGTH, type ChatMessage } from '../../../shared/types'
 import { Avatar } from '@/components/Avatar'
 import { Markdown } from '@/components/Markdown'
@@ -8,12 +8,17 @@ import { Embeds } from '@/components/Embeds'
 import { Icon } from '@/components/Icon'
 import { ContextMenu, MenuItem, type MenuSpot } from '@/components/ContextMenu'
 import { useTranslation } from 'react-i18next'
+import { dayLabel, sameDay } from '../../../shared/dates'
+import { useNewLine } from '@/utils/useNewLine'
 
 // Same lazy loading as in the composer: the emoji data only loads on first use
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
 
 const formatTime = (ts: number): string =>
   new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+
+// Date and time, shown when hovering the time
+const formatFull = (ts: number): string => new Date(ts).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })
 
 // Below this distance from the bottom, the user is "following" the conversation: new messages scroll the view
 const NEAR_BOTTOM_PX = 120
@@ -26,6 +31,7 @@ export interface Author {
 
 interface MessageListProps {
   convId: string // friend or room: where the receipt of a saved file goes
+  channel?: string // channel of the room (missing = private conversation)
   messages: ChatMessage[]
   myKey?: string
   author: (key: string) => Author
@@ -103,7 +109,7 @@ const MessageRow = memo(({ m, grouped, name, avatar, mine, myKey, deletable, edi
       <div className="message message--system message--call">
         <Icon name="phone" size={14} />
         <span>{t(`call.${m.call}`, { name })}</span>
-        <time>{formatTime(m.ts)}</time>
+        <time title={formatFull(m.ts)}>{formatTime(m.ts)}</time>
       </div>
     )
   }
@@ -130,12 +136,19 @@ const MessageRow = memo(({ m, grouped, name, avatar, mine, myKey, deletable, edi
         actions.menu(m, { x: e.clientX, y: e.clientY })
       }}
     >
-      {!grouped && <Avatar src={avatar} name={name} seed={m.from} size={40} />}
+      {grouped ? (
+        // No header: the time appears in the margin while hovering
+        <time className="message__gutter" title={formatFull(m.ts)}>
+          {formatTime(m.ts)}
+        </time>
+      ) : (
+        <Avatar src={avatar} name={name} seed={m.from} size={40} />
+      )}
       <div className="message__body">
         {!grouped && (
           <header className="message__meta">
             <strong className={mine ? 'message__author--me' : ''}>{name}</strong>
-            <time>{formatTime(m.ts)}</time>
+            <time title={formatFull(m.ts)}>{formatTime(m.ts)}</time>
           </header>
         )}
         {editing ? (
@@ -209,7 +222,7 @@ const MessageRow = memo(({ m, grouped, name, avatar, mine, myKey, deletable, edi
   )
 })
 
-export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHours = 0, onDelete, onEdit, onReact }: MessageListProps) => {
+export const MessageList = ({ convId, channel, messages, myKey, author, empty, imageTtlHours = 0, onDelete, onEdit, onReact }: MessageListProps) => {
   const { t } = useTranslation()
   const listRef = useRef<HTMLElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -238,6 +251,9 @@ export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHo
     nameOf: (key) => latest.current.author(key).name
   }).current
 
+  // "New messages" line
+  const newLine = useNewLine(convId, channel)
+
   // Automatic scroll to the latest message, but only if the user is following the conversation
   // (reading older messages higher up must not be interrupted), or if the new message is mine.
   // First display of the history: straight to the bottom, without the smooth animation.
@@ -245,6 +261,7 @@ export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHo
   const firstScroll = useRef(true)
   const lastTop = useRef(0)
   const lastCount = useRef(0)
+  const lastId = useRef<string | null>(null)
   // Only the user scrolling UP stops the following: the steps of our own smooth scroll (which goes down)
   // are far from the bottom too, and used to switch it off halfway
   const onScroll = (): void => {
@@ -260,6 +277,8 @@ export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHo
     lastCount.current = messages.length
     if (!added && !firstScroll.current) return
     const last = messages[messages.length - 1]
+    if (!firstScroll.current && last && last.id !== lastId.current && last.from === myKey) newLine.clear() // I answered: I am up to date
+    lastId.current = last?.id ?? null
     if (firstScroll.current || following.current || (last && last.from === myKey)) {
       following.current = true
       bottomRef.current?.scrollIntoView({ behavior: firstScroll.current ? 'auto' : 'smooth' })
@@ -280,6 +299,21 @@ export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHo
     return () => el.removeEventListener('load', onLoad, true)
   }, [])
 
+  // Above the first message of the others not read yet
+  const lineRef = useRef<HTMLDivElement>(null)
+  const firstNew = newLine.since === null ? -1 : messages.findIndex((m) => m.ts >= newLine.since! && m.from !== myKey && !m.system)
+  // Conversation opened with unread messages that do not fit on the screen: it starts at the line, not at the bottom
+  const jumped = useRef(false)
+  useEffect(() => {
+    const list = listRef.current
+    const line = lineRef.current
+    if (jumped.current || !newLine.atOpening || !list || !line) return
+    jumped.current = true
+    if (line.getBoundingClientRect().top >= list.getBoundingClientRect().top) return // visible from the bottom
+    following.current = false
+    line.scrollIntoView({ block: 'start' })
+  }, [newLine.atOpening, firstNew])
+
   const closeMenu = useCallback(() => setMenu(null), [])
   const closePicker = useCallback(() => setPicker(null), [])
 
@@ -287,28 +321,40 @@ export const MessageList = ({ convId, messages, myKey, author, empty, imageTtlHo
     <main className="chat__messages" ref={listRef} onScroll={onScroll}>
       {messages.length === 0 && empty && <p className="chat__empty">{empty}</p>}
       {messages.map((m, i) => {
-        // Like Discord: consecutive messages from the same author are grouped (< 5 min)
+        // Like Discord: consecutive messages from the same author are grouped (< 5 min), except across a separator
         const prev = messages[i - 1]
-        const grouped = !!prev && !prev.system && prev.from === m.from && m.ts - prev.ts < 5 * 60_000
+        const newDay = !prev || !sameDay(prev.ts, m.ts)
+        const grouped = !newDay && i !== firstNew && !prev.system && !prev.call && prev.from === m.from && m.ts - prev.ts < 5 * 60_000
         const who = author(m.from)
         const mine = m.from === myKey
         return (
-          <MessageRow
-            key={m.id}
-            m={m}
-            grouped={grouped}
-            name={who.name}
-            avatar={who.avatar}
-            mine={mine}
-            myKey={myKey}
-            deletable={!!onDelete && mine}
-            editable={!!onEdit && mine && !m.call}
-            reactable={!!onReact && !!myKey}
-            editing={editingId === m.id}
-            ttlHours={imageTtlHours}
-            convId={convId}
-            actions={actions}
-          />
+          <Fragment key={m.id}>
+            {newDay && (
+              <div className="message-sep">
+                <span>{dayLabel(m.ts)}</span>
+              </div>
+            )}
+            {i === firstNew && (
+              <div className="message-sep message-sep--new" ref={lineRef}>
+                <span>{t('message.new')}</span>
+              </div>
+            )}
+            <MessageRow
+              m={m}
+              grouped={grouped}
+              name={who.name}
+              avatar={who.avatar}
+              mine={mine}
+              myKey={myKey}
+              deletable={!!onDelete && mine}
+              editable={!!onEdit && mine && !m.call}
+              reactable={!!onReact && !!myKey}
+              editing={editingId === m.id}
+              ttlHours={imageTtlHours}
+              convId={convId}
+              actions={actions}
+            />
+          </Fragment>
         )
       })}
       <div ref={bottomRef} />

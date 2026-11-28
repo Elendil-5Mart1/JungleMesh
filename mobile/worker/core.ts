@@ -70,6 +70,7 @@ const METHODS = new Set([
   // Calls: the audio goes through WebRTC in the UI (mobile/src/voice), the core only relays presence and signaling
   'voiceJoin',
   'voiceLeave',
+  'voiceMic',
   'voiceSignal',
   'declineCall'
 ])
@@ -223,7 +224,10 @@ export const start = (ipc: any) => {
       candidate.setImageTtl(settings.imageTtlHours)
       candidate.setStealth(settings.stealth) // before the swarm starts: its firewall reads it
       for (const name of EVENTS) candidate.on(name, (...args: unknown[]) => send({ event: name, args }))
-      candidate.on('message', (convId: string, msg: ChatMessage) => unread?.onMessage(convId, msg))
+      candidate.on('message', (convId: string, msg: ChatMessage) => {
+        // History downloaded when joining a room: written before I was in it, not unread messages
+        if (msg.ts >= candidate.roomJoinedAt(convId)) unread?.onMessage(convId, msg)
+      })
       try {
         await candidate.start()
         return candidate

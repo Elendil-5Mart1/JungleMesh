@@ -43,7 +43,7 @@ import { FileManager } from './files'
 import { RoomManager, type RoomControl, type SavedRoom } from './rooms'
 import { t } from '../../shared/i18n'
 import { annotateAll, isEmoji, normalizeEmoji, type Annotation } from '../../shared/annotations'
-import { VoiceManager, type VoiceControl } from './voice'
+import { cleanMic, VoiceManager, type VoiceControl } from './voice'
 
 //& Internal types
 // Control message exchanged on connection (dedicated Protomux channel)
@@ -279,7 +279,8 @@ export class P2PCore extends EventEmitter {
         status: contact.status,
         online: contact.status === 'accepted' && this.peers.has(contact.key),
         callId,
-        call: this.voice?.participants(callId)[DM_CALL] ?? []
+        call: this.voice?.participants(callId)[DM_CALL] ?? [],
+        mics: this.voice?.mics(callId) ?? {}
       })
     }
     return {
@@ -297,9 +298,15 @@ export class P2PCore extends EventEmitter {
       rooms: this.rooms.getState().map((r) => ({
         ...r,
         voice: this.voice?.participants(r.key) ?? {},
-        sharing: this.voice?.sharing(r.key) ?? []
+        sharing: this.voice?.sharing(r.key) ?? [],
+        mics: this.voice?.mics(r.key) ?? {}
       }))
     }
+  }
+
+  // When I was signed up in this room (0 = not yet)
+  roomJoinedAt(key: string): number {
+    return this.rooms.joinedAt(key)
   }
 
   roomName(key: string): string | undefined {
@@ -523,6 +530,10 @@ export class P2PCore extends EventEmitter {
 
   voiceScreen(on: boolean): void {
     this.voice.setScreen(on)
+  }
+
+  voiceMic(state: unknown): void {
+    this.voice.setMic(cleanMic(state))
   }
 
   voiceSignal(to: string, roomKey: string, channelId: string, data: unknown): void {

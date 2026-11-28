@@ -1,5 +1,6 @@
 //* Input area: Enter sends, Shift+Enter inserts a line break (like Discord)
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@/components/Icon'
 import { MAX_MESSAGE_LENGTH } from '../../../shared/types'
@@ -26,6 +27,8 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [staged, setStaged] = useState<File[]>([]) // attachments waiting for the message to be sent
   const [stageError, setStageError] = useState('')
+  const [dropping, setDropping] = useState(false) // file(s) dragged over the window
+  const rootRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
@@ -107,6 +110,54 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
     inputRef.current?.focus()
   }
 
+  // File(s) dragged from the desktop: accepted anywhere in the window, not only on the input.
+  // Listened on the window: the overlay does not need to cover each part of the view.
+  const stageRef = useRef(stage)
+  stageRef.current = stage
+  const canDrop = !!attachable && !disabled
+  useEffect(() => {
+    let internal = false // a picture of the conversation being dragged counts as a file too: only taken on the input itself
+    const onStart = (): void => {
+      internal = true
+    }
+    const onEnd = (): void => {
+      internal = false
+    }
+    const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files')
+    const accepted = (e: DragEvent): boolean =>
+      canDrop && !document.querySelector('[role="dialog"]') && (!internal || !!rootRef.current?.contains(e.target as Node))
+    const onOver = (e: DragEvent): void => {
+      if (!hasFiles(e)) return // dragged text keeps its normal behavior
+      e.preventDefault() // without it, the drop is refused (or opens the file)
+      const ok = accepted(e)
+      e.dataTransfer!.dropEffect = ok ? 'copy' : 'none'
+      setDropping(ok)
+    }
+    // relatedTarget null = the mouse left the window (and not just one element for another)
+    const onLeave = (e: DragEvent): void => {
+      if (!e.relatedTarget) setDropping(false)
+    }
+    const onDrop = (e: DragEvent): void => {
+      setDropping(false)
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      if (accepted(e)) stageRef.current([...e.dataTransfer!.files])
+      internal = false
+    }
+    document.addEventListener('dragstart', onStart)
+    document.addEventListener('dragend', onEnd)
+    document.addEventListener('dragover', onOver)
+    document.addEventListener('dragleave', onLeave)
+    document.addEventListener('drop', onDrop)
+    return () => {
+      document.removeEventListener('dragstart', onStart)
+      document.removeEventListener('dragend', onEnd)
+      document.removeEventListener('dragover', onOver)
+      document.removeEventListener('dragleave', onLeave)
+      document.removeEventListener('drop', onDrop)
+    }
+  }, [canDrop])
+
   const tooLong = text.length > MAX_MESSAGE_LENGTH
 
   const submit = async (): Promise<void> => {
@@ -128,16 +179,12 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
     }
   }
 
-  // Image pasted from the clipboard, or file(s) dropped on the input
+  // Image pasted from the clipboard
   const pasteFiles = (e: ClipboardEvent<HTMLTextAreaElement>): void => {
     const files = [...e.clipboardData.files]
     if (!attachable || disabled || files.length === 0) return
     e.preventDefault() // a pasted picture is staged, not typed
     stage(files)
-  }
-  const dropFiles = (e: DragEvent<HTMLDivElement>): void => {
-    e.preventDefault()
-    stage([...e.dataTransfer.files])
   }
   const pickFiles = (e: ChangeEvent<HTMLInputElement>): void => {
     stage([...(e.target.files ?? [])])
@@ -164,7 +211,15 @@ export const Composer = ({ disabled, placeholder, onSend, attachable }: Composer
   }
 
   return (
-    <div className="composer" onDragOver={(e) => e.preventDefault()} onDrop={dropFiles}>
+    <div className="composer" ref={rootRef}>
+      {dropping &&
+        createPortal(
+          <div className="drop-zone">
+            <Icon name="file" size={32} />
+            {t('composer.drop')}
+          </div>,
+          document.body
+        )}
       {emojiOpen && (
         <div className="composer__emoji" ref={pickerRef}>
           <Suspense fallback={null}>

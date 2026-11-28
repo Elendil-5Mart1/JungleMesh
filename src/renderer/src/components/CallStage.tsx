@@ -7,8 +7,10 @@
 // - Buttons: taller / smaller band (private call), full screen.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { MicState } from '../../../shared/types'
 import { Avatar } from '@/components/Avatar'
 import { VideoTile } from '@/components/VideoTile'
+import { MicTag } from '@/components/MicTag'
 import { VoiceRing } from '@/components/VoiceRing'
 import { Icon } from '@/components/Icon'
 import { ContextMenu, MenuItem, MenuVolume, type MenuSpot } from '@/components/ContextMenu'
@@ -20,6 +22,7 @@ export interface StageMember {
   video?: MediaStream | null // camera (mine or received)
   mirror?: boolean // my own camera
   speaking?: boolean
+  mic?: MicState // microphone or sound off
   note?: string // under the name, e.g. "connecting…"
   noteKind?: string // modifier of the note (connected / failed): its color
   stats?: string[] // video diagnostic lines
@@ -137,6 +140,7 @@ export const CallStage = ({ members, fill, onMemberMenu, children }: CallStagePr
         name={m.name}
         mirror={m.mirror}
         speaking={m.speaking}
+        mic={m.mic}
         stats={variant === 'small' ? undefined : m.stats}
       >
         {m.onUnwatch && variant !== 'small' && (
@@ -161,7 +165,13 @@ export const CallStage = ({ members, fill, onMemberMenu, children }: CallStagePr
         <VoiceRing speaking={m.speaking}>
           <Avatar src={m.avatar} name={m.name} size={variant === 'small' ? 36 : anyVideo ? 72 : 80} />
         </VoiceRing>
-        {variant !== 'small' && <span className="stage__name">{m.name}</span>}
+        {variant === 'small' ? (
+          <MicTag state={m.mic} />
+        ) : (
+          <span className="stage__name">
+            <MicTag state={m.mic} size={16} /> {m.name}
+          </span>
+        )}
         {variant !== 'small' && m.note && <span className={`voice__link voice__link--${m.noteKind ?? ''}`}>{m.note}</span>}
       </div>
     )

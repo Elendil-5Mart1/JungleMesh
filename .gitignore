@@ -21,4 +21,5 @@ scripts/e2e-block.mjs
 scripts/e2e-files.mjs
 scripts/e2e-rooms.mjs
 scripts/e2e-stream.mjs
+scripts/e2e-unread.mjs
 /.vscode
